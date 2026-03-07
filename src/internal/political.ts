@@ -1,5 +1,4 @@
 import type { GenerationContext, PoliticalType } from "../types";
-import { createAlea } from "./random";
 
 const clamp = (value: number, min: number, max: number): number =>
   Math.max(min, Math.min(max, value));
@@ -266,9 +265,7 @@ const normalize = (value: number, min: number, max: number): number => {
   return clamp((value - min) / (max - min), 0, 1);
 };
 
-const biomeHabitability = [
-  0, 4, 10, 22, 30, 50, 100, 80, 90, 12, 4, 0, 12,
-] as const;
+const biomeHabitability = [0, 4, 10, 22, 30, 100, 80, 10, 22] as const;
 
 type RankedCellData = Readonly<{
   suitability: Int16Array;
@@ -498,7 +495,7 @@ export const computeLakeFeatureMetadata = (
   return { flux, evaporation, outlet, group };
 };
 
-export const computeRankedSuitability = (
+const computeRankedSuitability = (
   context: GenerationContext,
   includeSecondaryPacks = false,
 ): Float64Array => {
@@ -564,95 +561,6 @@ export const computePoliticalSuitability = (
 
     const cellId = packToGrid[packId] ?? 0;
     suitability[packId] = rankedCells[cellId] ?? 0;
-  }
-
-  return suitability;
-};
-
-export const computePackCellSuitability = (
-  context: GenerationContext,
-): Int16Array => {
-  const {
-    cellsWaterbody,
-    packCellCount,
-    packArea,
-    packCellsFeatureId,
-    packH,
-    packHarbor,
-    packToGrid,
-  } = context.world;
-  const suitability = new Int16Array(packCellCount);
-  const packFlow = context.internal.packCellsFlow;
-  const packRiver = context.internal.packCellsRiver;
-  const packConfluence = context.internal.packCellsConfluence;
-  const packBiome = context.internal.packCellsBiome;
-  const packHavenPack = context.internal.packHavenPack;
-  const packFeatureLakeGroup = context.internal.packFeatureLakeGroup;
-  let totalArea = 0;
-  const positiveFlux: number[] = [];
-  let maxFlux = 0;
-  let maxConfluence = 0;
-
-  for (let packId = 0; packId < packCellCount; packId += 1) {
-    totalArea += packArea[packId] ?? 0;
-    const flow = packFlow?.[packId] ?? 0;
-    if (flow > 0) positiveFlux.push(flow);
-    if (flow > maxFlux) maxFlux = flow;
-    const conflux = packConfluence?.[packId] ?? 0;
-    if (conflux > maxConfluence) maxConfluence = conflux;
-  }
-
-  positiveFlux.sort((left, right) => left - right);
-  const midpoint = Math.floor(positiveFlux.length / 2);
-  const meanFlux =
-    positiveFlux.length === 0
-      ? 0
-      : positiveFlux.length % 2 === 0
-        ? ((positiveFlux[midpoint - 1] ?? 0) + (positiveFlux[midpoint] ?? 0)) /
-          2
-        : (positiveFlux[midpoint] ?? 0);
-  const meanArea = totalArea / Math.max(packCellCount, 1);
-
-  for (let packId = 0; packId < packCellCount; packId += 1) {
-    const height = context.internal.packCellsH?.[packId] ?? packH[packId] ?? 0;
-    if (height < 20) {
-      continue;
-    }
-    const biome = packBiome?.[packId] ?? 0;
-    let score = biomeHabitability[biome] ?? 0;
-    if (!score) {
-      continue;
-    }
-
-    if (meanFlux > 0) {
-      score +=
-        normalize(
-          (packFlow?.[packId] ?? 0) + (packConfluence?.[packId] ?? 0),
-          meanFlux,
-          maxFlux + maxConfluence,
-        ) * 250;
-    }
-
-    score -= (height - 50) / 5;
-    const coast = context.world.packCoast[packId] ?? 0;
-    if (coast === 1) {
-      if ((packRiver?.[packId] ?? 0) > 0) score += rankScoreMap.estuary;
-      const havenPackId = packHavenPack?.[packId] ?? -1;
-      const featureId =
-        havenPackId > 0 ? (packCellsFeatureId[havenPackId] ?? 0) : 0;
-      const group = packFeatureLakeGroup?.[featureId] ?? 0;
-      if (group === lakeGroupCode.freshwater) score += rankScoreMap.freshwater;
-      else if (group === lakeGroupCode.salt) score += rankScoreMap.salt;
-      else if (group === lakeGroupCode.frozen) score += rankScoreMap.frozen;
-      else if (group === lakeGroupCode.dry) score += rankScoreMap.dry;
-      else {
-        score += rankScoreMap.oceanCoast;
-        if ((packHarbor[packId] ?? 0) === 1) score += rankScoreMap.safeHarbor;
-      }
-    }
-
-    const suitabilityScore = Math.trunc(score / 5);
-    suitability[packId] = suitabilityScore;
   }
 
   return suitability;
@@ -1243,16 +1151,14 @@ export const runBurgSpecificationStage = (context: GenerationContext): void => {
     const cellId = burgCell[burgId] ?? 0;
     const packId =
       context.internal.burgPackIds[burgId] ?? gridToPack[cellId] ?? -1;
-    const burgRandom = createAlea(`${context.config.seed}:burg-pop:${burgId}`);
     const suitabilityScore = packId >= 0 ? (suitability[packId] ?? 0) : 0;
     const capital = burgCapital[burgId] ?? 0;
     const port = burgPort[burgId] ?? 0;
     const basePopulation = suitabilityScore / 5;
     let population = basePopulation * (capital ? 1.5 : 1);
-    population *= getCellRouteConnectivityRate(context, cellId);
     if (port > 0) population *= 1.2;
     if ((cellsRiver[cellId] ?? 0) > 0) population *= 1.1;
-    population *= gauss(burgRandom, 1, 1, 0.25, 4, 5);
+    population *= gauss(context.random, 1, 1, 0.25, 4, 5);
     population += (burgId % 100) / 1000;
 
     burgPopulation[burgId] = clamp(
@@ -1320,59 +1226,51 @@ const getTypeCost = (coast: number, type: PoliticalType): number => {
   return 0;
 };
 
-const getCellRouteKind = (
-  context: GenerationContext,
-  fromCellId: number,
-  toCellId: number,
-): number => {
-  const { cellRouteOffsets, cellRouteNeighbors, cellRouteKinds } =
-    context.world;
-  const from = cellRouteOffsets[fromCellId] ?? 0;
-  const to = cellRouteOffsets[fromCellId + 1] ?? from;
-
-  for (let index = from; index < to; index += 1) {
-    if ((cellRouteNeighbors[index] ?? -1) === toCellId) {
-      return cellRouteKinds[index] ?? 0;
-    }
-  }
-
-  return 0;
+const getReligionRouteKey = (stateA: number, stateB: number): number => {
+  const from = Math.min(stateA, stateB);
+  const to = Math.max(stateA, stateB);
+  return from * 65536 + to;
 };
 
-const getCellRouteConnectivityRate = (
+const buildReligionRouteStateSet = (
   context: GenerationContext,
-  cellId: number,
-): number => {
-  const { cellRouteOffsets, cellRouteKinds } = context.world;
-  const from = cellRouteOffsets[cellId] ?? 0;
-  const to = cellRouteOffsets[cellId + 1] ?? from;
-  let connectivity = 0.8;
-
-  for (let index = from; index < to; index += 1) {
-    const kind = cellRouteKinds[index] ?? 0;
-    connectivity += kind === 1 ? 0.2 : kind === 3 ? 0.2 : 0.1;
+): ReadonlySet<number> => {
+  const routeKeys = new Set<number>();
+  const { routeCount, routeFromState, routeToState } = context.world;
+  for (let routeId = 1; routeId <= routeCount; routeId += 1) {
+    const from = routeFromState[routeId] ?? 0;
+    const to = routeToState[routeId] ?? 0;
+    if (from <= 0 || to <= 0 || from === to) continue;
+    routeKeys.add(getReligionRouteKey(from, to));
   }
-
-  return connectivity;
+  return routeKeys;
 };
 
 const getReligionPassageCost = (
   context: GenerationContext,
+  routeStateKeys: ReadonlySet<number>,
   currentCellId: number,
   nextCellId: number,
 ): number => {
-  const { cellsFeature, cellsBiome } = context.world;
-  const routeKind = getCellRouteKind(context, currentCellId, nextCellId);
+  const { cellsFeature, cellsBiome, cellsBurg, cellsState } = context.world;
   const currentIsWater = (cellsFeature[currentCellId] ?? 0) !== 1;
   if (currentIsWater) {
-    return routeKind > 0 ? 50 : 500;
+    return 500;
   }
 
   const biomePassageCost =
     RELIGION_BIOME_PASSAGE_COST[cellsBiome[nextCellId] ?? 0] ?? 30;
-  if (routeKind === 1) return 1;
-  if (routeKind > 1) return Math.max(1, biomePassageCost / 3);
-  return biomePassageCost;
+  const currentState = cellsState[currentCellId] ?? 0;
+  const nextState = cellsState[nextCellId] ?? 0;
+  const hasRouteProxy =
+    (cellsBurg[currentCellId] ?? 0) > 0 ||
+    (cellsBurg[nextCellId] ?? 0) > 0 ||
+    (currentState > 0 &&
+      nextState > 0 &&
+      routeStateKeys.has(getReligionRouteKey(currentState, nextState)));
+
+  if (!hasRouteProxy) return biomePassageCost;
+  return Math.max(1, biomePassageCost / 3);
 };
 
 export const runStatesStage = (context: GenerationContext): void => {
@@ -1433,8 +1331,7 @@ export const runStatesStage = (context: GenerationContext): void => {
   const queue: QueueEntry[] = [];
   const growthRate =
     (Math.max(activePackCount, 1) / 2) *
-    context.config.hiddenControls.growthRate *
-    context.config.hiddenControls.statesGrowthRate;
+    context.config.hiddenControls.growthRate;
 
   for (let index = 0; index < capitalBurgIds.length; index += 1) {
     const stateId = index + 1;
@@ -1696,7 +1593,7 @@ export const runProvincesStage = (context: GenerationContext): void => {
     { length: stateCount + 1 },
     () => [],
   );
-  const ratio = context.config.hiddenControls.provincesRatio;
+  const ratio = 40;
 
   for (let stateId = 1; stateId <= stateCount; stateId += 1) {
     const stateBurgs = Array.from(
@@ -2056,6 +1953,8 @@ export const runReligionsStage = (context: GenerationContext): void => {
   const queue = createCostQueue();
   const cost = new Float64Array(cellCount);
   cost.fill(Number.POSITIVE_INFINITY);
+  const routeStateKeys = buildReligionRouteStateSet(context);
+
   for (let religionId = 1; religionId <= religionCount; religionId += 1) {
     if ((religionType[religionId] ?? 0) === 1) continue;
     const seedCell = religionSeedCell[religionId] ?? 0;
@@ -2087,7 +1986,12 @@ export const runReligionsStage = (context: GenerationContext): void => {
       if (mode === "state" && (cellsState[nextCell] ?? 0) !== stateId) return;
       const cultureCost = (cellsCulture[nextCell] ?? 0) !== cultureId ? 10 : 0;
       const stateCost = stateId !== (cellsState[nextCell] ?? 0) ? 10 : 0;
-      const passageCost = getReligionPassageCost(context, next.id, nextCell);
+      const passageCost = getReligionPassageCost(
+        context,
+        routeStateKeys,
+        next.id,
+        nextCell,
+      );
       const totalCost =
         next.cost +
         10 +
