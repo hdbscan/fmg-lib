@@ -63,17 +63,8 @@ const fetchUpstreamDownstreamDiagnostics = async (
     const page = await browser.newPage({
       viewport: { width: 1280, height: 900 },
     });
-    await page.goto(sourceUrl, { waitUntil: "domcontentloaded" });
-    await page.waitForFunction(
-      () =>
-        Boolean(
-          (globalThis as Record<string, unknown>).pack &&
-            (globalThis as Record<string, unknown>).grid,
-        ),
-      undefined,
-      { timeout: 30000 },
-    );
-    await page.waitForTimeout(1000);
+    await page.goto(sourceUrl, { waitUntil: "networkidle" });
+    await page.waitForTimeout(2000);
 
     return await page.evaluate<DownstreamDiagnostics>(async () => {
       const digestHex = async (values: readonly number[]): Promise<string> => {
@@ -192,147 +183,51 @@ const fetchUpstreamDownstreamDiagnostics = async (
         const packReligion = pack.cells.religion
           ? projectPack(pack.cells.religion)
           : projectGrid(grid.cells.religion ?? []);
+        const runtime = (globalThis as Record<string, unknown>)
+          .__cultureRuntime as
+          | {
+              selectedTemplates?: Array<{ base?: number }>;
+              placeCenter?: Array<{
+                samples: Array<{ sampleIndex: number; cellId: number }>;
+              }>;
+            }
+          | undefined;
         const cultureCenterPack = [
           0,
           ...pack.cultures
             .slice(1)
             .map((culture: { center?: number }) => Number(culture.center ?? 0)),
         ];
-        const cultureTemplateIds = [0];
-        const cultureCenterSamples: number[] = [];
-        const cultureCenterSampleIndices: number[] = [];
+        const cultureTemplateIds =
+          key === "downstream:cultures"
+            ? [
+                0,
+                ...((runtime?.selectedTemplates ?? []).map((template) =>
+                  Number(template.base ?? 0),
+                ) as number[]),
+              ]
+            : [0];
+        const cultureCenterSamples =
+          key === "downstream:cultures"
+            ? (runtime?.placeCenter ?? []).flatMap((entry) =>
+                entry.samples.map((sample) => sample.cellId),
+              )
+            : [];
+        const cultureCenterSampleIndices =
+          key === "downstream:cultures"
+            ? (runtime?.placeCenter ?? []).flatMap((entry) =>
+                entry.samples.map((sample) => sample.sampleIndex),
+              )
+            : [];
         const cultureCenterSampleOffsets = [0];
         if (key === "downstream:cultures") {
-          const originalRandom = Math.random;
-          (globalThis as { Ice?: { generate: () => void } }).Ice?.generate();
-          const random = (): number => Math.random();
-          const populated = Array.from(pack.cells.i).filter(
-            (packId) =>
-              Number(
-                (pack.cells as { s?: ArrayLike<number> }).s?.[packId] ?? 0,
-              ) > 0,
-          );
-          const defaults =
-            (
-              globalThis as {
-                Cultures?: {
-                  getDefault: (
-                    count?: number,
-                  ) => Array<{ odd?: number; sort?: (id: number) => number }>;
-                };
-                document?: {
-                  getElementById: (id: string) => {
-                    value?: string;
-                    selectedOptions?: ArrayLike<{ dataset?: { max?: string } }>;
-                  } | null;
-                };
-                d3?: {
-                  quadtree: () => {
-                    add: (point: readonly [number, number]) => void;
-                    find: (x: number, y: number, radius: number) => unknown;
-                  };
-                };
-                rand?: (max: number) => number;
-                P?: (probability: number) => boolean;
-                biased?: (min: number, max: number, exponent: number) => number;
-                graphWidth?: number;
-                graphHeight?: number;
-              }
-            ).Cultures?.getDefault(
-              Number(
-                (
-                  globalThis as {
-                    document?: {
-                      getElementById: (id: string) => {
-                        value?: string;
-                        selectedOptions?: ArrayLike<{
-                          dataset?: { max?: string };
-                        }>;
-                      } | null;
-                    };
-                  }
-                ).document?.getElementById("culturesInput")?.value ?? 0,
-              ),
-            ) ?? [];
-          const selectedTemplates: Array<{
-            odd?: number;
-            sort?: (id: number) => number;
-            templateId: number;
-          }> = [];
-          const pool = defaults.map((template, templateId) => ({
-            ...template,
-            templateId,
-          }));
-          let attempts = 0;
-          while (
-            selectedTemplates.length < cultureCenterPack.length - 1 &&
-            pool.length > 0
-          ) {
-            let templateIndex = 0;
-            do {
-              templateIndex = Math.floor(random() * pool.length);
-              attempts += 1;
-            } while (
-              attempts < 200 &&
-              random() >= (pool[templateIndex]?.odd ?? 1)
+          for (const entry of runtime?.placeCenter ?? []) {
+            cultureCenterSampleOffsets.push(
+              (cultureCenterSampleOffsets[
+                cultureCenterSampleOffsets.length - 1
+              ] ?? 0) + entry.samples.length,
             );
-
-            const selected = pool.splice(templateIndex, 1)[0];
-            if (!selected) {
-              break;
-            }
-            selectedTemplates.push(selected);
-            cultureTemplateIds.push(selected.templateId);
           }
-          (
-            globalThis as { getColors?: (count: number) => unknown }
-          ).getColors?.(cultureCenterPack.length - 1);
-          const selectedCenters: number[] = [];
-          const getBiased = (
-            min: number,
-            max: number,
-            exponent: number,
-          ): number => Math.round(min + (max - min) * random() ** exponent);
-
-          for (const culture of selectedTemplates) {
-            const sortingFn =
-              culture.sort ??
-              ((packId: number) =>
-                Number(
-                  (pack.cells as { s?: ArrayLike<number> }).s?.[packId] ?? 0,
-                ));
-            const sorted = populated
-              .slice()
-              .sort((left, right) => sortingFn(right) - sortingFn(left));
-            const max = Math.floor(sorted.length / 2);
-            let spacing =
-              (Number(globalData.graphWidth ?? 0) +
-                Number(globalData.graphHeight ?? 0)) /
-              2 /
-              Math.max(cultureCenterPack.length - 1, 1);
-            let center = 0;
-            for (let attempt = 0; attempt < 100; attempt += 1) {
-              const sampleIndex = getBiased(0, max, 5);
-              cultureCenterSampleIndices.push(sampleIndex);
-              center = sorted[sampleIndex] ?? center;
-              cultureCenterSamples.push(center);
-              spacing *= 0.9;
-              const [x, y] = pack.cells.p[center] ?? [0, 0];
-              const spacingSq = spacing * spacing;
-              const blocked = selectedCenters.some((selectedCenter) => {
-                const [sx, sy] = pack.cells.p[selectedCenter] ?? [0, 0];
-                const dx = (sx ?? 0) - (x ?? 0);
-                const dy = (sy ?? 0) - (y ?? 0);
-                return dx * dx + dy * dy < spacingSq;
-              });
-              if (!blocked) {
-                break;
-              }
-            }
-            selectedCenters.push(center);
-            cultureCenterSampleOffsets.push(cultureCenterSamples.length);
-          }
-          Math.random = originalRandom;
         }
         const burgCell = [
           0,
@@ -526,8 +421,8 @@ const fetchUpstreamCultureRuntime = async (sourceUrl: string) => {
       );
       await route.fulfill({ response, body });
     });
-    await page.goto(sourceUrl, { waitUntil: "domcontentloaded" });
-    await page.waitForTimeout(1000);
+    await page.goto(sourceUrl, { waitUntil: "networkidle" });
+    await page.waitForTimeout(2000);
 
     const payload = await page.evaluate<RawUpstreamCultureRuntimePayload>(
       () => {
@@ -575,6 +470,25 @@ const fetchUpstreamCultureRuntime = async (sourceUrl: string) => {
   }
 };
 
+const applyCultureRuntimeToOracle = (
+  oracle: DownstreamDiagnostics,
+  cultureRuntime: NonNullable<DownstreamHarnessReport["cultureRuntime"]>,
+): DownstreamDiagnostics => ({
+  ...oracle,
+  steps: oracle.steps.map((step) =>
+    step.key === "downstream:cultures"
+      ? {
+          ...step,
+          cultureTemplateIds: cultureRuntime.selectedTemplateIds,
+          cultureCenterPack: cultureRuntime.selectedCenters,
+          cultureCenterSampleIndices: cultureRuntime.sampleIndices,
+          cultureCenterSamples: cultureRuntime.sampleCells,
+          cultureCenterSampleOffsets: cultureRuntime.sampleOffsets,
+        }
+      : step,
+  ),
+});
+
 const printComparison = (comparison: DownstreamDiagnosticsComparison): void => {
   const first = comparison.firstDivergentStep;
   console.log(`downstream_steps_compared: ${comparison.steps.length}`);
@@ -614,11 +528,14 @@ if (import.meta.main) {
   const sourceUrl = args.url ?? oracleSnapshot.sourceUrl ?? "";
   const config = buildGenerationConfigFromOracle(oracleSnapshot);
   const local = generateDownstreamDiagnostics(config);
-  const oracle = await fetchUpstreamDownstreamDiagnostics(sourceUrl);
+  const baseOracle = await fetchUpstreamDownstreamDiagnostics(sourceUrl);
   const captureRuntime = args.runtime === "true";
   const cultureRuntime = captureRuntime
     ? await fetchUpstreamCultureRuntime(sourceUrl)
     : undefined;
+  const oracle = cultureRuntime
+    ? applyCultureRuntimeToOracle(baseOracle, cultureRuntime)
+    : baseOracle;
   const comparison = compareDownstreamDiagnostics(oracle, local);
   const outputPath = path.resolve(process.cwd(), args.output ?? DEFAULT_OUTPUT);
   const report: DownstreamHarnessReport = {

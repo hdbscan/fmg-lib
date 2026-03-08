@@ -1,4 +1,5 @@
 import { Delaunay } from "d3-delaunay";
+import { quadtree } from "d3-quadtree";
 import type { GenerationContext, PoliticalType } from "../types";
 import {
   computeLakeFeatureMetadata,
@@ -5268,7 +5269,7 @@ export const runCulturesStage = (context: GenerationContext): void => {
   const suitability = computePackCellSuitability(context);
   const packHydrologyHeights = context.internal.packCellsH;
   const populatedPackIds = eligiblePackIds.filter(
-    (packId) => (suitability[packId] ?? 0) > 0,
+    (packId) => (suitability[packId] ?? 0) !== 0,
   );
   let targetCultures = Math.min(
     requestedCultures,
@@ -5572,25 +5573,9 @@ export const runCulturesStage = (context: GenerationContext): void => {
   const centerSampleOffsets = [0];
   const centerSamples: number[] = [];
   const centerSampleIndices: number[] = [];
-  const hasCenterNear = (
-    selectedPackIds: readonly number[],
-    packId: number,
-    spacing: number,
-  ): boolean => {
-    const x = packX[packId] ?? 0;
-    const y = packY[packId] ?? 0;
-    const spacingSq = spacing * spacing;
-
-    for (const selectedPackId of selectedPackIds) {
-      const dx = (packX[selectedPackId] ?? 0) - x;
-      const dy = (packY[selectedPackId] ?? 0) - y;
-      if (dx * dx + dy * dy < spacingSq) {
-        return true;
-      }
-    }
-
-    return false;
-  };
+  const cultureCenters = quadtree<[number, number]>()
+    .x((point: [number, number]) => point[0])
+    .y((point: [number, number]) => point[1]);
   const getBiasedIndex = (maxInclusive: number): number =>
     Math.round(maxInclusive * cultureRandom() ** 5);
   const placeCenter = (sortingFn: (packId: number) => number): number => {
@@ -5612,7 +5597,13 @@ export const runCulturesStage = (context: GenerationContext): void => {
       if ((isSeed[candidate] ?? 0) === 1) {
         continue;
       }
-      if (!hasCenterNear(seedPackIds, candidate, spacing)) {
+      if (
+        !cultureCenters.find(
+          packX[candidate] ?? 0,
+          packY[candidate] ?? 0,
+          spacing,
+        )
+      ) {
         break;
       }
     }
@@ -5687,6 +5678,7 @@ export const runCulturesStage = (context: GenerationContext): void => {
     selectedNativeBiomes.push(cellsBiome[centerCellId] ?? 0);
     selectedExpansionism.push(getExpansionism(centerType));
     isSeed[centerPackId] = 1;
+    cultureCenters.add([packX[centerPackId] ?? 0, packY[centerPackId] ?? 0]);
   }
 
   const cultureCount = seedPackIds.length;
