@@ -238,6 +238,7 @@ button:disabled {
 .render-parity-viewport {
   width: 100%;
   height: 100%;
+  position: relative;
 }
 
 .render-parity-viewport canvas {
@@ -245,6 +246,14 @@ button:disabled {
   height: 100%;
   display: block;
   background: linear-gradient(180deg, #cfe0fb 0%, #c3d7f6 100%);
+}
+
+.render-parity-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
 }
 
 .status {

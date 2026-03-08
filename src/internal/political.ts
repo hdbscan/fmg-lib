@@ -15,17 +15,19 @@ const gauss = (
   deviation = 1,
   min = Number.NEGATIVE_INFINITY,
   max = Number.POSITIVE_INFINITY,
-  rounds = 1,
+  round = 0,
 ): number => {
-  let total = 0;
-  for (let round = 0; round < rounds; round += 1) {
-    let u = 0;
-    let v = 0;
-    while (u <= Number.EPSILON) u = random();
-    while (v <= Number.EPSILON) v = random();
-    total += Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
-  }
-  return clamp(mean + (total / rounds) * deviation, min, max);
+  let x = 0;
+  let y = 0;
+  let radius = 0;
+  do {
+    x = random() * 2 - 1;
+    y = random() * 2 - 1;
+    radius = x * x + y * y;
+  } while (!radius || radius > 1);
+  const value =
+    mean + deviation * y * Math.sqrt((-2 * Math.log(radius)) / radius);
+  return rn(clamp(value, min, max), round);
 };
 
 const randInt = (random: () => number, min: number, max: number): number =>
@@ -857,7 +859,7 @@ const hasPackBurgNear = (
   for (const selectedPackId of selectedPackIds) {
     const dx = (context.world.packX[selectedPackId] ?? 0) - x;
     const dy = (context.world.packY[selectedPackId] ?? 0) - y;
-    if (dx * dx + dy * dy <= spacingSq) return true;
+    if (dx * dx + dy * dy < spacingSq) return true;
   }
   return false;
 };
@@ -1050,6 +1052,10 @@ const resetBurgs = (context: GenerationContext): void => {
   context.world.burgPort = new Uint8Array(1);
   context.world.burgCulture = new Uint16Array(1);
   context.internal.burgPackIds = new Uint32Array(1);
+  context.internal.burgCapitalScores = new Int16Array(0);
+  context.internal.burgTownScores = new Int16Array(0);
+  context.internal.burgShortNameDraws = new Uint16Array(0);
+  context.internal.burgFullNameDraws = new Uint16Array(0);
 };
 
 export const runBurgGenerationStage = (context: GenerationContext): void => {
@@ -1059,7 +1065,6 @@ export const runBurgGenerationStage = (context: GenerationContext): void => {
     packX,
     packY,
     cellsBurg,
-    cellsCulture,
     packHaven,
     packHarbor,
     cellsWaterbody,
@@ -1075,12 +1080,15 @@ export const runBurgGenerationStage = (context: GenerationContext): void => {
     return;
   }
 
-  const suitability = computeRankedSuitability(context, true);
+  const packCulture = context.internal.packCellsCulture;
+  const suitability = computePackCellSuitability(context);
   const populatedPackIds = Array.from(
     { length: packCellCount },
     (_, packId) => packId,
   ).filter((packId) => {
-    if (!isInhabitedPackCell(context, packId)) return false;
+    const cellId = packToGrid[packId] ?? 0;
+    if ((context.world.cellsFeature[cellId] ?? 0) !== 1) return false;
+    if ((packCulture?.[packId] ?? 0) <= 0) return false;
     return (suitability[packId] ?? 0) > 0;
   });
   if (populatedPackIds.length === 0) {
@@ -1090,33 +1098,40 @@ export const runBurgGenerationStage = (context: GenerationContext): void => {
 
   const capitalsNumber = getTargetStates(context, populatedPackIds.length);
   let capitals: number[] = [];
-  const occupiedCells = new Uint8Array(context.world.cellCount);
+  const occupiedPacks = new Uint8Array(packCellCount);
   let spacing =
     (context.config.width + context.config.height) / 2 / capitalsNumber;
-  const capitalOrder = sortPackIdsByScore(
-    populatedPackIds,
-    (packId) => (suitability[packId] ?? 0) * (0.5 + context.random() * 0.5),
+  const rankedPackIds = populatedPackIds.slice();
+  const capitalScore = new Int16Array(suitability.length);
+  for (let packId = 0; packId < suitability.length; packId += 1) {
+    capitalScore[packId] =
+      (suitability[packId] ?? 0) * (0.5 + context.random() * 0.5);
+  }
+  const capitalOrder = rankedPackIds.sort(
+    (left, right) => (capitalScore[right] ?? 0) - (capitalScore[left] ?? 0),
   );
 
   while (capitals.length < capitalsNumber && spacing > 1) {
     capitals = [];
-    occupiedCells.fill(0);
+    occupiedPacks.fill(0);
     for (const packId of capitalOrder) {
-      const cellId = packToGrid[packId] ?? 0;
-      if ((occupiedCells[cellId] ?? 0) === 1) continue;
+      if ((occupiedPacks[packId] ?? 0) === 1) continue;
       if (hasPackBurgNear(context, capitals, packId, spacing)) continue;
       capitals.push(packId);
-      occupiedCells[cellId] = 1;
+      occupiedPacks[packId] = 1;
       if (capitals.length >= capitalsNumber) break;
     }
     if (capitals.length < capitalsNumber) spacing /= 1.2;
   }
 
   const townsNumber = getTargetTowns(context, populatedPackIds.length);
-  const townOrder = sortPackIdsByScore(
-    populatedPackIds,
-    (packId) =>
-      (suitability[packId] ?? 0) * gauss(context.random, 1, 3, 0, 20, 3),
+  const townScore = new Int16Array(suitability.length);
+  for (let packId = 0; packId < suitability.length; packId += 1) {
+    townScore[packId] =
+      (suitability[packId] ?? 0) * gauss(context.random, 1, 3, 0, 20, 3);
+  }
+  const townOrder = rankedPackIds.sort(
+    (left, right) => (townScore[right] ?? 0) - (townScore[left] ?? 0),
   );
 
   const burgPackIds = capitals.slice();
@@ -1124,9 +1139,9 @@ export const runBurgGenerationStage = (context: GenerationContext): void => {
     (context.config.width + context.config.height) /
     150 /
     (Math.max(townsNumber, 1) ** 0.7 / 66);
-  occupiedCells.fill(0);
+  occupiedPacks.fill(0);
   for (const packId of burgPackIds) {
-    occupiedCells[packToGrid[packId] ?? 0] = 1;
+    occupiedPacks[packId] = 1;
   }
   while (
     burgPackIds.length - capitals.length < townsNumber &&
@@ -1134,12 +1149,11 @@ export const runBurgGenerationStage = (context: GenerationContext): void => {
   ) {
     for (const packId of townOrder) {
       if (burgPackIds.length - capitals.length >= townsNumber) break;
-      const cellId = packToGrid[packId] ?? 0;
-      if ((occupiedCells[cellId] ?? 0) === 1) continue;
+      if ((occupiedPacks[packId] ?? 0) === 1) continue;
       const minSpacing = townSpacing * gauss(context.random, 1, 0.3, 0.2, 2, 2);
       if (hasPackBurgNear(context, burgPackIds, packId, minSpacing)) continue;
       burgPackIds.push(packId);
-      occupiedCells[cellId] = 1;
+      occupiedPacks[packId] = 1;
     }
     townSpacing *= 0.5;
   }
@@ -1179,7 +1193,7 @@ export const runBurgGenerationStage = (context: GenerationContext): void => {
     burgY[burgId] = rn(packY[packId] ?? 0, 2);
     burgCapital[burgId] = capital;
     burgPort[burgId] = 0;
-    burgCulture[burgId] = cellsCulture[cellId] ?? 0;
+    burgCulture[burgId] = packCulture?.[packId] ?? 0;
     selectedBurgPackIds[burgId] = packId;
 
     if (isPortCandidate) {
@@ -1225,6 +1239,10 @@ export const runBurgGenerationStage = (context: GenerationContext): void => {
   context.world.burgPort = burgPort;
   context.world.burgCulture = burgCulture;
   context.internal.burgPackIds = selectedBurgPackIds;
+  context.internal.burgCapitalScores = capitalScore;
+  context.internal.burgTownScores = townScore;
+  context.internal.burgShortNameDraws = new Uint16Array(burgCount + 1);
+  context.internal.burgFullNameDraws = new Uint16Array(burgCount + 1);
 };
 
 export const runBurgSpecificationStage = (context: GenerationContext): void => {
@@ -1236,7 +1254,7 @@ export const runBurgSpecificationStage = (context: GenerationContext): void => {
     return;
   }
 
-  const suitability = computeRankedSuitability(context, true);
+  const suitability = computePackCellSuitability(context);
   const burgPopulation = new Uint16Array(burgCount + 1);
 
   for (let burgId = 1; burgId <= burgCount; burgId += 1) {

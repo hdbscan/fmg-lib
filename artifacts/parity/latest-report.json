@@ -3,12 +3,16 @@
     "seed": "42424242",
     "width": 1280,
     "height": 900,
+    "packCellCount": 5856,
+    "template": "continents",
+    "culturesSet": "world",
     "sourceUrl": "https://azgaar.github.io/Fantasy-Map-Generator/?seed=42424242&options=default"
   },
   "local": {
     "seed": "42424242",
     "width": 1280,
     "height": 900,
+    "packCellCount": 5856,
     "config": {
       "seed": "42424242",
       "width": 1280,
@@ -62,30 +66,37 @@
     "pixelUnion": 18363,
     "iou": 1
   },
+  "coastline": {
+    "oracleLandFeatureCount": 10,
+    "localLandFeatureCount": 10,
+    "pixelIntersection": 18337,
+    "pixelUnion": 18337,
+    "iou": 1
+  },
   "politics": {
     "oracleRegionCount": 23,
     "localRegionCount": 23,
-    "matchedRegionPairs": 14,
-    "pixelIntersection": 6959,
-    "pixelUnion": 26076,
-    "iou": 0.2668737536431968
+    "matchedRegionPairs": 17,
+    "pixelIntersection": 7269,
+    "pixelUnion": 26605,
+    "iou": 0.2732193196767525
   },
   "religions": {
     "oracleRegionCount": 14,
-    "localRegionCount": 15,
-    "matchedRegionPairs": 9,
-    "pixelIntersection": 7470,
-    "pixelUnion": 26909,
-    "iou": 0.277602289196923
+    "localRegionCount": 9,
+    "matchedRegionPairs": 8,
+    "pixelIntersection": 9078,
+    "pixelUnion": 23038,
+    "iou": 0.39404462192898687
   },
   "burgs": {
     "oracleCount": 796,
-    "localCount": 654,
+    "localCount": 796,
     "threshold": 10.73,
-    "oracleRecallWithinThreshold": 0.6457286432160804,
-    "localPrecisionWithinThreshold": 0.6162079510703364,
-    "meanNearestDistance": 10.293113381406869,
-    "medianNearestDistance": 8.35295475709796
+    "oracleRecallWithinThreshold": 0.7449748743718593,
+    "localPrecisionWithinThreshold": 0.6319095477386935,
+    "meanNearestDistance": 8.45002818824745,
+    "medianNearestDistance": 7.631754259807792
   },
   "counts": {
     "landmasses": {
@@ -105,8 +116,8 @@
     },
     "burgs": {
       "oracle": 796,
-      "local": 654,
-      "delta": -142
+      "local": 796,
+      "delta": 0
     }
   }
 }

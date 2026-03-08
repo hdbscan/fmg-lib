@@ -222,6 +222,10 @@ export type WorldGraphV1 = Readonly<{
   packHarbor: Uint8Array;
   packVertexX: Float32Array;
   packVertexY: Float32Array;
+  packVertexCellOffsets: Uint32Array;
+  packVertexCells: Uint32Array;
+  packVertexNeighborOffsets: Uint32Array;
+  packVertexNeighbors: Uint32Array;
   packCellVertexOffsets: Uint32Array;
   packCellVertices: Uint32Array;
   vertexX: Float32Array;
@@ -347,6 +351,10 @@ export type SerializedWorldV1 = Readonly<{
     packHarbor: SerializedTypedArray;
     packVertexX: SerializedTypedArray;
     packVertexY: SerializedTypedArray;
+    packVertexCellOffsets: SerializedTypedArray;
+    packVertexCells: SerializedTypedArray;
+    packVertexNeighborOffsets: SerializedTypedArray;
+    packVertexNeighbors: SerializedTypedArray;
     packCellVertexOffsets: SerializedTypedArray;
     packCellVertices: SerializedTypedArray;
     vertexX: SerializedTypedArray;
@@ -410,6 +418,14 @@ export type GenerationContext = {
     cultureCenterSamples: Uint32Array | null;
     cultureCenterSampleIndices: Uint32Array | null;
     cultureSuitability: Int16Array | null;
+    cultureNativeBiomes: Uint8Array | null;
+    cultureExpansionism: Float32Array | null;
+    cultureCosts: Float64Array | null;
+    culturePredecessor: Int32Array | null;
+    burgCapitalScores: Int16Array | null;
+    burgTownScores: Int16Array | null;
+    burgShortNameDraws: Uint16Array | null;
+    burgFullNameDraws: Uint16Array | null;
   };
   world: {
     cellCount: number;
@@ -526,6 +542,10 @@ export type GenerationContext = {
     packHarbor: Uint8Array;
     packVertexX: Float32Array;
     packVertexY: Float32Array;
+    packVertexCellOffsets: Uint32Array;
+    packVertexCells: Uint32Array;
+    packVertexNeighborOffsets: Uint32Array;
+    packVertexNeighbors: Uint32Array;
     packCellVertexOffsets: Uint32Array;
     packCellVertices: Uint32Array;
     vertexX: Float32Array;

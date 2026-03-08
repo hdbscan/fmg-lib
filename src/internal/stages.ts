@@ -1,4 +1,5 @@
 import { Delaunay } from "d3-delaunay";
+import Delaunator from "delaunator";
 import type { GenerationContext, PoliticalType } from "../types";
 import {
   computeLakeFeatureMetadata,
@@ -1036,18 +1037,89 @@ const nextHalfedge = (edge: number): number =>
 
 const triangleOfEdge = (edge: number): number => Math.floor(edge / 3);
 
-const edgesAroundPoint = (halfedges: Int32Array, start: number): number[] => {
-  const result: number[] = [];
-  let incoming = start;
+class PackedVoronoi {
+  public readonly cellNeighbors: Array<number[] | undefined> = [];
+  public readonly cellVertices: Array<number[] | undefined> = [];
+  public readonly cellBorder: number[] = [];
+  public readonly vertexX: number[] = [];
+  public readonly vertexY: number[] = [];
 
-  do {
-    result.push(incoming);
-    const outgoing = nextHalfedge(incoming);
-    incoming = halfedges[outgoing] ?? -1;
-  } while (incoming !== -1 && incoming !== start && result.length < 20);
+  public constructor(
+    private readonly delaunay: Delaunator<readonly [number, number]>,
+    private readonly points: readonly (readonly [number, number])[],
+    private readonly pointCount: number,
+  ) {
+    for (let edge = 0; edge < this.delaunay.triangles.length; edge += 1) {
+      const pointId = this.delaunay.triangles[nextHalfedge(edge)] ?? -1;
+      if (
+        pointId >= 0 &&
+        pointId < this.pointCount &&
+        !this.cellNeighbors[pointId]
+      ) {
+        const edges = this.edgesAroundPoint(edge);
+        this.cellVertices[pointId] = edges.map((currentEdge) =>
+          triangleOfEdge(currentEdge),
+        );
+        this.cellNeighbors[pointId] = edges
+          .map((currentEdge) => this.delaunay.triangles[currentEdge] ?? -1)
+          .filter(
+            (neighborId) => neighborId >= 0 && neighborId < this.pointCount,
+          );
+        this.cellBorder[pointId] =
+          edges.length > (this.cellNeighbors[pointId]?.length ?? 0) ? 1 : 0;
+      }
 
-  return result;
-};
+      const triangleId = triangleOfEdge(edge);
+      if (
+        this.vertexX[triangleId] === undefined ||
+        this.vertexY[triangleId] === undefined
+      ) {
+        const [x, y] = this.triangleCenter(triangleId);
+        this.vertexX[triangleId] = x;
+        this.vertexY[triangleId] = y;
+      }
+    }
+  }
+
+  private edgesOfTriangle(
+    triangleId: number,
+  ): readonly [number, number, number] {
+    return [3 * triangleId, 3 * triangleId + 1, 3 * triangleId + 2] as const;
+  }
+
+  private pointsOfTriangle(
+    triangleId: number,
+  ): readonly [
+    readonly [number, number],
+    readonly [number, number],
+    readonly [number, number],
+  ] {
+    const edges = this.edgesOfTriangle(triangleId);
+    return [
+      this.points[this.delaunay.triangles[edges[0]] ?? 0] ?? [0, 0],
+      this.points[this.delaunay.triangles[edges[1]] ?? 0] ?? [0, 0],
+      this.points[this.delaunay.triangles[edges[2]] ?? 0] ?? [0, 0],
+    ];
+  }
+
+  private triangleCenter(triangleId: number): readonly [number, number] {
+    const [a, b, c] = this.pointsOfTriangle(triangleId);
+    return circumcenter(a, b, c);
+  }
+
+  private edgesAroundPoint(start: number): number[] {
+    const result: number[] = [];
+    let incoming = start;
+
+    do {
+      result.push(incoming);
+      const outgoing = nextHalfedge(incoming);
+      incoming = this.delaunay.halfedges[outgoing] ?? -1;
+    } while (incoming !== -1 && incoming !== start && result.length < 20);
+
+    return result;
+  }
+}
 
 const circumcenter = (
   a: readonly [number, number],
@@ -1088,6 +1160,10 @@ const buildVoronoiAdjacency = (
   border: Uint8Array;
   vertexX: Float32Array;
   vertexY: Float32Array;
+  vertexCellOffsets: Uint32Array;
+  vertexCells: Uint32Array;
+  vertexNeighborOffsets: Uint32Array;
+  vertexNeighbors: Uint32Array;
   cellVertexOffsets: Uint32Array;
   cellVertices: Uint32Array;
 } => {
@@ -1097,53 +1173,37 @@ const buildVoronoiAdjacency = (
     (_, index) => [xs[index] ?? 0, ys[index] ?? 0],
   );
   const allPoints = corePoints.concat(boundaryPoints);
-  const delaunay = Delaunay.from(allPoints);
+  const delaunay = Delaunator.from(allPoints) as unknown as Delaunator<
+    readonly [number, number]
+  >;
   const triangles = delaunay.triangles;
   const halfedges = delaunay.halfedges;
+  const voronoi = new PackedVoronoi(delaunay, allPoints, cellCount);
   const triangleCount = Math.floor(triangles.length / 3);
-  const vertexX = new Float32Array(triangleCount);
-  const vertexY = new Float32Array(triangleCount);
-  const cellNeighborsById: number[][] = Array.from(
-    { length: cellCount },
-    () => [],
-  );
-  const cellVerticesById: number[][] = Array.from(
-    { length: cellCount },
-    () => [],
-  );
-  const border = new Uint8Array(cellCount);
+  const vertexX = Float32Array.from(voronoi.vertexX);
+  const vertexY = Float32Array.from(voronoi.vertexY);
+  const cellNeighborsById = voronoi.cellNeighbors;
+  const cellVerticesById = voronoi.cellVertices;
+  const border = Uint8Array.from(voronoi.cellBorder);
+  const vertexCellOffsets = new Uint32Array(triangleCount + 1);
+  const vertexCells: number[] = [];
+  const vertexNeighborOffsets = new Uint32Array(triangleCount + 1);
+  const vertexNeighbors: number[] = [];
 
   for (let triangleId = 0; triangleId < triangleCount; triangleId += 1) {
     const edge = triangleId * 3;
-    const a = allPoints[triangles[edge] ?? 0] ?? [0, 0];
-    const b = allPoints[triangles[edge + 1] ?? 0] ?? [0, 0];
-    const c = allPoints[triangles[edge + 2] ?? 0] ?? [0, 0];
-    const [x, y] = circumcenter(a, b, c);
-    vertexX[triangleId] = x;
-    vertexY[triangleId] = y;
-  }
-
-  for (let edge = 0; edge < triangles.length; edge += 1) {
-    const cellId = triangles[nextHalfedge(edge)] ?? -1;
-    if (
-      cellId < 0 ||
-      cellId >= cellCount ||
-      (cellNeighborsById[cellId]?.length ?? 0) > 0
-    ) {
-      continue;
+    vertexCellOffsets[triangleId] = vertexCells.length;
+    vertexNeighborOffsets[triangleId] = vertexNeighbors.length;
+    for (let offset = 0; offset < 3; offset += 1) {
+      const cellId = triangles[edge + offset] ?? -1;
+      if (cellId >= 0 && cellId < cellCount) {
+        vertexCells.push(cellId);
+      }
+      const halfedge = halfedges[edge + offset] ?? -1;
+      if (halfedge >= 0) {
+        vertexNeighbors.push(triangleOfEdge(halfedge));
+      }
     }
-
-    const edges = edgesAroundPoint(halfedges, edge);
-    const cellVertices = edges.map((currentEdge) =>
-      triangleOfEdge(currentEdge),
-    );
-    const cellNeighbors = edges
-      .map((currentEdge) => triangles[currentEdge] ?? -1)
-      .filter((neighborId) => neighborId >= 0 && neighborId < cellCount);
-
-    cellVerticesById[cellId] = cellVertices;
-    cellNeighborsById[cellId] = cellNeighbors;
-    border[cellId] = edges.length > cellNeighbors.length ? 1 : 0;
   }
 
   const offsets = new Uint32Array(cellCount + 1);
@@ -1160,6 +1220,8 @@ const buildVoronoiAdjacency = (
 
   offsets[cellCount] = neighbors.length;
   cellVertexOffsets[cellCount] = cellVertices.length;
+  vertexCellOffsets[triangleCount] = vertexCells.length;
+  vertexNeighborOffsets[triangleCount] = vertexNeighbors.length;
 
   return {
     offsets,
@@ -1167,6 +1229,10 @@ const buildVoronoiAdjacency = (
     border,
     vertexX,
     vertexY,
+    vertexCellOffsets,
+    vertexCells: Uint32Array.from(vertexCells),
+    vertexNeighborOffsets,
+    vertexNeighbors: Uint32Array.from(vertexNeighbors),
     cellVertexOffsets,
     cellVertices: Uint32Array.from(cellVertices),
   };
@@ -1622,6 +1688,10 @@ export const runGridStage = (context: GenerationContext): void => {
   context.world.packHarbor = new Uint8Array(0);
   context.world.packVertexX = new Float32Array(0);
   context.world.packVertexY = new Float32Array(0);
+  context.world.packVertexCellOffsets = new Uint32Array(1);
+  context.world.packVertexCells = new Uint32Array(0);
+  context.world.packVertexNeighborOffsets = new Uint32Array(1);
+  context.world.packVertexNeighbors = new Uint32Array(0);
   context.world.packCellVertexOffsets = new Uint32Array(1);
   context.world.packCellVertices = new Uint32Array(0);
   context.world.vertexX = new Float32Array(0);
@@ -2600,6 +2670,10 @@ export const runPackStage = (context: GenerationContext): void => {
   context.world.packHarbor = packHarbor;
   context.world.packVertexX = packAdjacency.vertexX;
   context.world.packVertexY = packAdjacency.vertexY;
+  context.world.packVertexCellOffsets = packAdjacency.vertexCellOffsets;
+  context.world.packVertexCells = packAdjacency.vertexCells;
+  context.world.packVertexNeighborOffsets = packAdjacency.vertexNeighborOffsets;
+  context.world.packVertexNeighbors = packAdjacency.vertexNeighbors;
   context.world.packCellVertexOffsets = packAdjacency.cellVertexOffsets;
   context.world.packCellVertices = packAdjacency.cellVertices;
 };
@@ -5212,6 +5286,7 @@ export const runCulturesStage = (context: GenerationContext): void => {
   const { culturesCount: requestedCultures } = context.config;
   const cultureRandom = createAlea(context.config.seed);
   advanceCultureRandomForIceStage(context, cultureRandom);
+  context.random = cultureRandom;
 
   const {
     cellsCulture,
@@ -5253,6 +5328,10 @@ export const runCulturesStage = (context: GenerationContext): void => {
     context.internal.cultureCenterSamples = new Uint32Array(0);
     context.internal.cultureCenterSampleIndices = new Uint32Array(0);
     context.internal.cultureSuitability = new Int16Array(0);
+    context.internal.cultureNativeBiomes = new Uint8Array(0);
+    context.internal.cultureExpansionism = new Float32Array(0);
+    context.internal.cultureCosts = new Float64Array(0);
+    context.internal.culturePredecessor = new Int32Array(0);
     return;
   }
 
@@ -5272,6 +5351,10 @@ export const runCulturesStage = (context: GenerationContext): void => {
     context.internal.cultureCenterSamples = new Uint32Array(0);
     context.internal.cultureCenterSampleIndices = new Uint32Array(0);
     context.internal.cultureSuitability = new Int16Array(0);
+    context.internal.cultureNativeBiomes = new Uint8Array(0);
+    context.internal.cultureExpansionism = new Float32Array(0);
+    context.internal.cultureCosts = new Float64Array(0);
+    context.internal.culturePredecessor = new Int32Array(0);
     return;
   }
 
@@ -5286,10 +5369,16 @@ export const runCulturesStage = (context: GenerationContext): void => {
     cultureId: number;
     packId: number;
   }>;
+  type CultureCostQueue = {
+    entries: CultureQueueEntry[];
+    priorities: number[];
+    length: number;
+  };
 
   const suitability = computePackCellSuitability(context);
   context.internal.cultureSuitability = suitability;
   const packHydrologyHeights = context.internal.packCellsH;
+  const packBiome = context.internal.packCellsBiome;
   const populatedPackIds = eligiblePackIds.filter(
     (packId) => (suitability[packId] ?? 0) > 0,
   );
@@ -5314,7 +5403,9 @@ export const runCulturesStage = (context: GenerationContext): void => {
   }
   maxSuitability = Math.max(maxSuitability, 1);
 
-  const biomeCosts = [0, 20, 80, 70, 60, 40, 30, 20, 30];
+  const biomeCosts = [
+    10, 200, 150, 60, 50, 70, 70, 80, 90, 200, 1000, 5000, 150,
+  ];
   const getNormalizedScore = (packId: number): number =>
     Math.ceil(((suitability[packId] ?? 0) / maxSuitability) * 3);
   const getTemperatureDistance = (packId: number, goal: number): number => {
@@ -5326,8 +5417,7 @@ export const runCulturesStage = (context: GenerationContext): void => {
     biomes: readonly number[],
     fee = 4,
   ): number => {
-    const gridCellId = packToGrid[packId] ?? 0;
-    return biomes.includes(cellsBiome[gridCellId] ?? 0) ? 1 : fee;
+    return biomes.includes(packBiome?.[packId] ?? 0) ? 1 : fee;
   };
   const getSeaCoastPenalty = (packId: number, fee = 4): number => {
     const havenPackId = context.internal.packHavenPack?.[packId] ?? -1;
@@ -5647,7 +5737,7 @@ export const runCulturesStage = (context: GenerationContext): void => {
 
   const getCultureType = (packId: number): PoliticalType => {
     const cellId = packToGrid[packId] ?? 0;
-    const biome = cellsBiome[cellId] ?? 0;
+    const biome = packBiome?.[packId] ?? 0;
     const height = packHydrologyHeights?.[packId] ?? packH[packId] ?? 0;
     const harbor = packHarbor[packId] ?? 0;
     const havenPackId = context.internal.packHavenPack?.[packId] ?? -1;
@@ -5707,7 +5797,7 @@ export const runCulturesStage = (context: GenerationContext): void => {
     seedPackIds.push(centerPackId);
     selectedTemplateIds.push(template.templateId);
     selectedCultureTypes.push(centerType);
-    selectedNativeBiomes.push(cellsBiome[centerCellId] ?? 0);
+    selectedNativeBiomes.push(packBiome?.[centerPackId] ?? 0);
     selectedExpansionism.push(getExpansionism(centerType));
     isSeed[centerPackId] = 1;
   }
@@ -5716,76 +5806,77 @@ export const runCulturesStage = (context: GenerationContext): void => {
   const cultureSeedCell = new Uint32Array(cultureCount + 1);
   const cultureSize = new Uint32Array(cultureCount + 1);
   const packCulture = new Uint16Array(packCellCount);
-  const cost = new Float64Array(packCellCount);
+  const cost: Array<number | undefined> = new Array(packCellCount);
+  const predecessor = new Int32Array(packCellCount);
   const cultureTypes: PoliticalType[] = ["Generic"];
   const cultureNativeBiome = new Uint8Array(cultureCount + 1);
   const cultureExpansionism = new Float64Array(cultureCount + 1);
-  const queue: CultureQueueEntry[] = [];
-
-  const compareEntries = (
-    left: CultureQueueEntry,
-    right: CultureQueueEntry,
-  ): number => {
-    if (left.cost !== right.cost) {
-      return left.cost - right.cost;
-    }
-    if (left.cultureId !== right.cultureId) {
-      return left.cultureId - right.cultureId;
-    }
-    return left.packId - right.packId;
-  };
+  const queue: CultureCostQueue = { entries: [], priorities: [], length: 0 };
   const pushQueue = (entry: CultureQueueEntry): void => {
-    queue.push(entry);
-    let index = queue.length - 1;
+    let index = queue.length;
+    queue.length += 1;
+    const priority = entry.cost;
 
     while (index > 0) {
-      const parentIndex = Math.floor((index - 1) / 2);
-      const parent = queue[parentIndex];
-      if (!parent || compareEntries(parent, entry) <= 0) {
+      const parentIndex = (index - 1) >> 1;
+      const parentPriority = queue.priorities[parentIndex];
+      if (parentPriority === undefined || priority >= parentPriority) {
         break;
       }
-      queue[index] = parent;
+      queue.entries[index] = queue.entries[parentIndex] as CultureQueueEntry;
+      queue.priorities[index] = parentPriority;
       index = parentIndex;
     }
 
-    queue[index] = entry;
+    queue.entries[index] = entry;
+    queue.priorities[index] = priority;
   };
   const popQueue = (): CultureQueueEntry | undefined => {
-    const first = queue[0];
-    const last = queue.pop();
-
-    if (!first) {
+    if (queue.length === 0) {
       return undefined;
     }
-    if (!last || queue.length === 0) {
-      return first;
+
+    const first = queue.entries[0];
+    queue.length -= 1;
+
+    if (queue.length > 0) {
+      const lastEntry = queue.entries[queue.length] as CultureQueueEntry;
+      const lastPriority = queue.priorities[queue.length] as number;
+      const halfLength = queue.length >> 1;
+      let index = 0;
+
+      while (index < halfLength) {
+        let childIndex = 1 + (index << 1);
+        const rightIndex = childIndex + 1;
+        let childEntry = queue.entries[childIndex] as CultureQueueEntry;
+        let childPriority = queue.priorities[childIndex] as number;
+        const rightPriority = queue.priorities[rightIndex];
+
+        if (
+          rightIndex < queue.length &&
+          rightPriority !== undefined &&
+          rightPriority < childPriority
+        ) {
+          childIndex = rightIndex;
+          childEntry = queue.entries[rightIndex] as CultureQueueEntry;
+          childPriority = rightPriority;
+        }
+
+        if (childPriority >= lastPriority) {
+          break;
+        }
+
+        queue.entries[index] = childEntry;
+        queue.priorities[index] = childPriority;
+        index = childIndex;
+      }
+
+      queue.entries[index] = lastEntry;
+      queue.priorities[index] = lastPriority;
     }
 
-    let index = 0;
-    while (true) {
-      const leftIndex = index * 2 + 1;
-      const rightIndex = leftIndex + 1;
-      let smallestIndex = index;
-      const current =
-        smallestIndex === index ? last : (queue[smallestIndex] ?? last);
-      const left = queue[leftIndex];
-      if (left && compareEntries(left, current) < 0) {
-        smallestIndex = leftIndex;
-      }
-      const smallest =
-        smallestIndex === index ? last : (queue[smallestIndex] ?? last);
-      const right = queue[rightIndex];
-      if (right && compareEntries(right, smallest) < 0) {
-        smallestIndex = rightIndex;
-      }
-      if (smallestIndex === index) {
-        break;
-      }
-      queue[index] = queue[smallestIndex] as CultureQueueEntry;
-      index = smallestIndex;
-    }
-
-    queue[index] = last;
+    queue.entries.length = queue.length;
+    queue.priorities.length = queue.length;
     return first;
   };
   const getBiomeCost = (
@@ -5807,7 +5898,7 @@ export const runCulturesStage = (context: GenerationContext): void => {
   };
   const getHeightCost = (packId: number, type: PoliticalType): number => {
     const cellId = packToGrid[packId] ?? 0;
-    const height = packH[packId] ?? 0;
+    const height = packHydrologyHeights?.[packId] ?? packH[packId] ?? 0;
     const waterbodyId = cellsWaterbody[cellId] ?? 0;
     const waterType = waterbodyType[waterbodyId] ?? 0;
     const area = packArea[packId] ?? 0;
@@ -5824,9 +5915,8 @@ export const runCulturesStage = (context: GenerationContext): void => {
     return 0;
   };
   const getRiverCost = (packId: number, type: PoliticalType): number => {
-    const cellId = packToGrid[packId] ?? 0;
-    const riverId = context.world.cellsRiver[cellId] ?? 0;
-    const flow = cellsFlow[cellId] ?? 0;
+    const riverId = context.internal.packCellsRiver?.[packId] ?? 0;
+    const flow = context.internal.packCellsFlow?.[packId] ?? 0;
     if (type === "River") {
       return riverId > 0 ? 0 : 100;
     }
@@ -5853,7 +5943,7 @@ export const runCulturesStage = (context: GenerationContext): void => {
     return 0;
   };
 
-  cost.fill(Number.POSITIVE_INFINITY);
+  predecessor.fill(-1);
 
   for (let cultureIndex = 0; cultureIndex < cultureCount; cultureIndex += 1) {
     const packId = seedPackIds[cultureIndex] ?? 0;
@@ -5863,11 +5953,10 @@ export const runCulturesStage = (context: GenerationContext): void => {
     cultureSeedCell[cultureId] = centerCell;
     cultureTypes[cultureId] = type;
     cultureNativeBiome[cultureId] =
-      selectedNativeBiomes[cultureIndex] ?? cellsBiome[centerCell] ?? 0;
+      selectedNativeBiomes[cultureIndex] ?? packBiome?.[packId] ?? 0;
     cultureExpansionism[cultureId] =
       selectedExpansionism[cultureIndex] ?? getExpansionism(type);
     packCulture[packId] = cultureId;
-    cost[packId] = 0;
     pushQueue({ cost: 0, cultureId, packId });
   }
 
@@ -5882,6 +5971,8 @@ export const runCulturesStage = (context: GenerationContext): void => {
   context.internal.cultureCenterSamples = Uint32Array.from(centerSamples);
   context.internal.cultureCenterSampleIndices =
     Uint32Array.from(centerSampleIndices);
+  context.internal.cultureNativeBiomes = Uint8Array.from(cultureNativeBiome);
+  context.internal.cultureExpansionism = Float32Array.from(cultureExpansionism);
 
   const maxExpansionCost =
     Math.max(candidatePackIds.length, 1) *
@@ -5893,49 +5984,54 @@ export const runCulturesStage = (context: GenerationContext): void => {
     if (!next) {
       break;
     }
-    if (next.cost > (cost[next.packId] ?? Number.POSITIVE_INFINITY)) {
-      continue;
-    }
 
     const type = cultureTypes[next.cultureId] ?? "Generic";
     const nativeBiome = cultureNativeBiome[next.cultureId] ?? 0;
     const expansionism = cultureExpansionism[next.cultureId] ?? 1;
 
-    forEachNeighbor(
-      next.packId,
-      packNeighborOffsets,
-      packNeighbors,
-      (neighborPackId) => {
-        const neighborCell = packToGrid[neighborPackId] ?? 0;
-        const totalCost =
-          next.cost +
-          (getBiomeCost(nativeBiome, cellsBiome[neighborCell] ?? 0, type) +
-            getHeightCost(neighborPackId, type) +
-            getRiverCost(neighborPackId, type) +
-            getTypeCost(neighborPackId, type)) /
-            Math.max(expansionism, 0.1);
+    const from = packNeighborOffsets[next.packId] ?? 0;
+    const to = packNeighborOffsets[next.packId + 1] ?? from;
+    for (let index = from; index < to; index += 1) {
+      const neighborPackId = packNeighbors[index];
+      if (neighborPackId === undefined) {
+        continue;
+      }
 
-        if (totalCost > maxExpansionCost) {
-          return;
-        }
-        if (totalCost >= (cost[neighborPackId] ?? Number.POSITIVE_INFINITY)) {
-          return;
-        }
+      const totalCost =
+        next.cost +
+        (getBiomeCost(nativeBiome, packBiome?.[neighborPackId] ?? 0, type) +
+          getHeightCost(neighborPackId, type) +
+          getRiverCost(neighborPackId, type) +
+          getTypeCost(neighborPackId, type)) /
+          Math.max(expansionism, 0.1);
 
-        cost[neighborPackId] = totalCost;
-        if ((suitability[neighborPackId] ?? 0) > 0) {
-          packCulture[neighborPackId] = next.cultureId;
-        }
-        pushQueue({
-          cost: totalCost,
-          cultureId: next.cultureId,
-          packId: neighborPackId,
-        });
-      },
-    );
+      if (totalCost > maxExpansionCost) {
+        continue;
+      }
+      const currentCost = cost[neighborPackId];
+      if (currentCost !== undefined && totalCost >= currentCost) {
+        continue;
+      }
+
+      cost[neighborPackId] = totalCost;
+      predecessor[neighborPackId] = next.packId;
+      if ((suitability[neighborPackId] ?? 0) > 0) {
+        packCulture[neighborPackId] = next.cultureId;
+      }
+      pushQueue({
+        cost: totalCost,
+        cultureId: next.cultureId,
+        packId: neighborPackId,
+      });
+    }
   }
 
   context.internal.packCellsCulture = packCulture;
+  context.internal.cultureCosts = Float64Array.from(
+    { length: packCellCount },
+    (_, packId) => cost[packId] ?? Number.POSITIVE_INFINITY,
+  );
+  context.internal.culturePredecessor = predecessor;
 
   for (const packId of assignablePackIds) {
     const cultureId = packCulture[packId] ?? 0;

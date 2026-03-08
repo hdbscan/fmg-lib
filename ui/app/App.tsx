@@ -19,6 +19,7 @@ import {
   clampZoom,
 } from "../adapter";
 import { CanvasMapRenderer, estimateRenderWorkload } from "../renderer";
+import { buildFeaturePathFromVertexChain } from "../renderer/feature-path";
 import type { WorkerRequest, WorkerResponse } from "../workers/protocol";
 import {
   type ControllerState,
@@ -330,6 +331,14 @@ const fitCameraToWorld = (
   };
 };
 
+const fitCameraToParityWorld = (renderable: RenderableWorld): CameraState => ({
+  x: 0,
+  y: 0,
+  zoom: 1,
+});
+
+const roundMaskCoord = (value: number): number => Math.round(value * 100) / 100;
+
 const summarizeCell = (world: WorldGraphV1, cell: RenderCell) => {
   const temperature = world.cellsTemp[cell.id] ?? 0;
   const moisture = world.cellsPrec[cell.id] ?? 0;
@@ -446,8 +455,14 @@ export const App = () => {
       return;
     }
 
-    const size = canvasSize();
-    controller.setCamera(fitCameraToWorld(size.width, size.height, renderable));
+    if (renderParityMode) {
+      controller.setCamera(fitCameraToParityWorld(renderable));
+    } else {
+      const size = canvasSize();
+      controller.setCamera(
+        fitCameraToWorld(size.width, size.height, renderable),
+      );
+    }
     syncRendererState(refreshState());
   };
 
@@ -465,12 +480,16 @@ export const App = () => {
       restoredCamera = null;
       nextState = refreshState();
     } else if (fitView) {
-      const size = canvasSize();
       const renderable = nextState.renderable;
       if (renderable) {
-        controller.setCamera(
-          fitCameraToWorld(size.width, size.height, renderable),
-        );
+        if (renderParityMode) {
+          controller.setCamera(fitCameraToParityWorld(renderable));
+        } else {
+          const size = canvasSize();
+          controller.setCamera(
+            fitCameraToWorld(size.width, size.height, renderable),
+          );
+        }
         nextState = refreshState();
       }
     }
@@ -926,7 +945,9 @@ export const App = () => {
         const renderable = state().renderable;
         if (isLockedReviewMode(reviewMode) && renderable) {
           controller.setCamera(
-            fitCameraToWorld(nextWidth, nextHeight, renderable),
+            renderParityMode
+              ? fitCameraToParityWorld(renderable)
+              : fitCameraToWorld(nextWidth, nextHeight, renderable),
           );
           syncRendererState(refreshState());
           return;
@@ -1067,6 +1088,86 @@ export const App = () => {
         data-render-visible-layers="ocean,lakes,landmass,coastline,heightmap,rivers"
       >
         <div class="render-parity-viewport" ref={viewportElement}>
+          {(reviewMaskLayer === "coastline" || reviewMaskLayer === "rivers") &&
+          state().renderable ? (
+            <svg
+              data-screenshot={
+                reviewMaskLayer === "coastline"
+                  ? "render-parity-coastline-svg"
+                  : "render-parity-rivers-svg"
+              }
+              class="render-parity-svg"
+              viewBox={`0 0 ${state().renderable?.width ?? 0} ${state().renderable?.height ?? 0}`}
+              aria-label={
+                reviewMaskLayer === "coastline"
+                  ? "Render parity coastline mask"
+                  : "Render parity rivers mask"
+              }
+            >
+              <title>
+                {reviewMaskLayer === "coastline"
+                  ? "Render parity coastline mask"
+                  : "Render parity rivers mask"}
+              </title>
+              <rect
+                width={state().renderable?.width ?? 0}
+                height={state().renderable?.height ?? 0}
+                fill="#ffffff"
+              />
+              {reviewMaskLayer === "coastline" ? (
+                <g
+                  fill="none"
+                  stroke="#000000"
+                  stroke-linejoin="round"
+                  stroke-linecap="round"
+                  stroke-width="2"
+                >
+                  <For
+                    each={(state().renderable?.terrainFeatures ?? []).filter(
+                      (feature) =>
+                        feature.type === 3 && feature.pathVertexChain,
+                    )}
+                  >
+                    {(feature) => {
+                      const renderable = state().renderable;
+                      if (!renderable) {
+                        return null;
+                      }
+                      const chain = feature.pathVertexChain;
+                      if (!chain) {
+                        return null;
+                      }
+                      const path = buildFeaturePathFromVertexChain(
+                        chain,
+                        renderable.source.packVertexX,
+                        renderable.source.packVertexY,
+                        renderable.width,
+                        renderable.height,
+                      );
+                      return path ? <path d={path} /> : null;
+                    }}
+                  </For>
+                </g>
+              ) : (
+                <g
+                  fill="none"
+                  stroke="#000000"
+                  stroke-linejoin="round"
+                  stroke-linecap="round"
+                  stroke-width="2"
+                >
+                  {(() => {
+                    const renderable = state().renderable;
+                    return renderable ? (
+                      <For each={renderable.riverPaths}>
+                        {(riverPath) => <path d={riverPath.maskPath} />}
+                      </For>
+                    ) : null;
+                  })()}
+                </g>
+              )}
+            </svg>
+          ) : null}
           <canvas
             data-screenshot="render-parity-canvas"
             ref={canvasElement}

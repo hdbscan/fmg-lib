@@ -1,0 +1,35 @@
+{
+  "slug": "render-parity-drift-current",
+  "capturedAt": "2026-03-08T15:56:22.654Z",
+  "viewport": "1440x960",
+  "fullPage": false,
+  "status": "different",
+  "note": null,
+  "local": {
+    "label": "local-render-parity",
+    "url": "http://127.0.0.1:41397/?review=render-parity&terrainGeometry=packed&seed=42424242&width=1280&height=900&cells=10006&culturesCount=9&statesCount=23&townsCount=1000&heightTemplate=continents&sizeVariety=7.5&growthRate=1.6&provincesRatio=28&religionsNumber=7&cellsDesired=10000&temperatureEquator=27&temperatureNorthPole=-31&temperatureSouthPole=-14&elevationExponent=2&lakeElevationLimit=20&precipitation=94&mapSize=100&latitude=50&longitude=50&winds=225,45,225,315,135,315",
+    "selector": "[data-screenshot=render-parity-canvas]",
+    "readySelector": "[data-screenshot=render-parity-canvas]",
+    "browser": "firefox",
+    "delayMs": 300,
+    "setupCode": null,
+    "staticRoot": "ui/dist",
+    "staticPath": "/?review=render-parity&terrainGeometry=packed&seed=42424242&width=1280&height=900&cells=10006&culturesCount=9&statesCount=23&townsCount=1000&heightTemplate=continents&sizeVariety=7.5&growthRate=1.6&provincesRatio=28&religionsNumber=7&cellsDesired=10000&temperatureEquator=27&temperatureNorthPole=-31&temperatureSouthPole=-14&elevationExponent=2&lakeElevationLimit=20&precipitation=94&mapSize=100&latitude=50&longitude=50&winds=225,45,225,315,135,315",
+    "artifact": "local.png",
+    "sha256": "b19c6286d0929955a98d9d3ac4eeb7f75503c6386857a673abb4e0c3fe387a9f"
+  },
+  "reference": {
+    "type": "upstream",
+    "label": "upstream-physical-core",
+    "url": "https://azgaar.github.io/Fantasy-Map-Generator/?seed=42424242&options=default",
+    "browser": "firefox",
+    "selector": "#map",
+    "readySelector": "#map",
+    "delayMs": 12000,
+    "setupCode": "provided",
+    "staticRoot": null,
+    "staticPath": null,
+    "artifact": "upstream.png",
+    "sha256": "5708ebfe951a794abb4b883eb5c5c1ce552b7e45c6046d703f3296054a17f99f"
+  }
+}

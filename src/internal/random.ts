@@ -68,7 +68,7 @@ export const createAlea = (seed: string): (() => number) => {
     s2 += 1;
   }
 
-  return () => {
+  const random = () => {
     const next = 2091639 * s0 + carry * 2.3283064365386963e-10;
     s0 = s1;
     s1 = s2;
@@ -76,4 +76,19 @@ export const createAlea = (seed: string): (() => number) => {
     s2 = next - carry;
     return s2;
   };
+  Object.assign(random, {
+    exportState: (): readonly [number, number, number, number] => [
+      s0,
+      s1,
+      s2,
+      carry,
+    ],
+    importState: (state: readonly [number, number, number, number]): void => {
+      s0 = state[0] ?? 0;
+      s1 = state[1] ?? 0;
+      s2 = state[2] ?? 0;
+      carry = state[3] ?? 0;
+    },
+  });
+  return random;
 };

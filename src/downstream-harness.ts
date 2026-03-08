@@ -34,6 +34,16 @@ export type DownstreamDiagnosticStep = Readonly<{
   cultureCenterSamples: readonly number[];
   cultureCenterSampleIndices: readonly number[];
   cultureCenterSampleOffsets: readonly number[];
+  cultureSuitability: readonly number[];
+  culturePlacementCoast: readonly number[];
+  culturePlacementTemp: readonly number[];
+  culturePlacementBiome: readonly number[];
+  cultureNativeBiomes: readonly number[];
+  cultureExpansionism: readonly number[];
+  packNeighborOffsets: readonly number[];
+  packNeighbors: readonly number[];
+  packPointX: readonly number[];
+  packPointY: readonly number[];
   packCulture: readonly number[];
   packBurg: readonly number[];
   packState: readonly number[];
@@ -44,6 +54,11 @@ export type DownstreamDiagnosticStep = Readonly<{
   burgPort: readonly number[];
   burgCulture: readonly number[];
   burgPopulation: readonly number[];
+  burgPackIds: readonly number[];
+  burgCapitalScores: readonly number[];
+  burgTownScores: readonly number[];
+  burgShortNameDraws: readonly number[];
+  burgFullNameDraws: readonly number[];
   stateCenterBurg: readonly number[];
   stateCulture: readonly number[];
   stateForm: readonly number[];
@@ -105,6 +120,14 @@ type DownstreamWorldView = Readonly<{
   cellCount: number;
   packCellCount: number;
   packToGrid: ArrayLike<number>;
+  packX?: ArrayLike<number>;
+  packY?: ArrayLike<number>;
+  packNeighborOffsets?: ArrayLike<number>;
+  packNeighbors?: ArrayLike<number>;
+  packCoast?: ArrayLike<number>;
+  packBiome?: ArrayLike<number>;
+  cellsTemp?: ArrayLike<number>;
+  cellsBiome?: ArrayLike<number>;
   cellsCulture: ArrayLike<number>;
   cellsBurg: ArrayLike<number>;
   cellsState: ArrayLike<number>;
@@ -115,6 +138,11 @@ type DownstreamWorldView = Readonly<{
   burgPort: ArrayLike<number>;
   burgCulture: ArrayLike<number>;
   burgPopulation: ArrayLike<number>;
+  burgPackIds?: ArrayLike<number>;
+  burgCapitalScores?: ArrayLike<number>;
+  burgTownScores?: ArrayLike<number>;
+  burgShortNameDraws?: ArrayLike<number>;
+  burgFullNameDraws?: ArrayLike<number>;
   stateCenterBurg: ArrayLike<number>;
   stateCulture: ArrayLike<number>;
   stateForm: ArrayLike<number>;
@@ -140,6 +168,9 @@ type DownstreamWorldView = Readonly<{
   cultureCenterSamples?: ArrayLike<number>;
   cultureCenterSampleIndices?: ArrayLike<number>;
   cultureCenterSampleOffsets?: ArrayLike<number>;
+  cultureSuitability?: ArrayLike<number>;
+  cultureNativeBiomes?: ArrayLike<number>;
+  cultureExpansionism?: ArrayLike<number>;
 }>;
 
 const arraysEqual = (
@@ -228,11 +259,64 @@ export const captureDownstreamDiagnosticStep = (
   const cultureCenterSampleOffsets = world.cultureCenterSampleOffsets
     ? toArray(world.cultureCenterSampleOffsets)
     : [];
-  const packBurg = capturePackProjection(
-    world.packCellCount,
-    world.packToGrid,
-    world.cellsBurg,
-  );
+  const cultureSuitability = world.cultureSuitability
+    ? toArray(world.cultureSuitability)
+    : [];
+  const culturePlacementCoast = world.packCoast ? toArray(world.packCoast) : [];
+  const culturePlacementTemp = world.cellsTemp
+    ? capturePackProjection(
+        world.packCellCount,
+        world.packToGrid,
+        world.cellsTemp,
+      )
+    : [];
+  const culturePlacementBiome = world.packBiome
+    ? toArray(world.packBiome)
+    : world.cellsBiome
+      ? capturePackProjection(
+          world.packCellCount,
+          world.packToGrid,
+          world.cellsBiome,
+        )
+      : [];
+  const cultureNativeBiomes = world.cultureNativeBiomes
+    ? toArray(world.cultureNativeBiomes)
+    : [];
+  const cultureExpansionism = world.cultureExpansionism
+    ? toArray(world.cultureExpansionism)
+    : [];
+  const packNeighborOffsets = world.packNeighborOffsets
+    ? toArray(world.packNeighborOffsets)
+    : [];
+  const packNeighbors = world.packNeighbors ? toArray(world.packNeighbors) : [];
+  const packPointX = world.packX ? toArray(world.packX) : [];
+  const packPointY = world.packY ? toArray(world.packY) : [];
+  const burgPackIds = world.burgPackIds ? toArray(world.burgPackIds) : [];
+  const burgCapitalScores = world.burgCapitalScores
+    ? toArray(world.burgCapitalScores)
+    : [];
+  const burgTownScores = world.burgTownScores
+    ? toArray(world.burgTownScores)
+    : [];
+  const burgShortNameDraws = world.burgShortNameDraws
+    ? toArray(world.burgShortNameDraws)
+    : [];
+  const burgFullNameDraws = world.burgFullNameDraws
+    ? toArray(world.burgFullNameDraws)
+    : [];
+  const packBurg =
+    burgPackIds.length > 0
+      ? Array.from({ length: world.packCellCount }, (_, packId) => {
+          for (let burgId = 1; burgId < burgPackIds.length; burgId += 1) {
+            if ((burgPackIds[burgId] ?? -1) === packId) return burgId;
+          }
+          return 0;
+        })
+      : capturePackProjection(
+          world.packCellCount,
+          world.packToGrid,
+          world.cellsBurg,
+        );
   const packState = capturePackProjection(
     world.packCellCount,
     world.packToGrid,
@@ -248,7 +332,8 @@ export const captureDownstreamDiagnosticStep = (
     world.packToGrid,
     world.cellsReligion,
   );
-  const burgCell = toArray(world.burgCell);
+  const burgCell =
+    burgPackIds.length > 0 ? burgPackIds : toArray(world.burgCell);
   const burgCapital = toArray(world.burgCapital);
   const burgPort = toArray(world.burgPort);
   const burgCulture = toArray(world.burgCulture);
@@ -272,6 +357,16 @@ export const captureDownstreamDiagnosticStep = (
     cultureCenterSamples,
     cultureCenterSampleIndices,
     cultureCenterSampleOffsets,
+    cultureSuitability,
+    culturePlacementCoast,
+    culturePlacementTemp,
+    culturePlacementBiome,
+    cultureNativeBiomes,
+    cultureExpansionism,
+    packNeighborOffsets,
+    packNeighbors,
+    packPointX,
+    packPointY,
     packCulture,
     packBurg,
     packState,
@@ -282,6 +377,11 @@ export const captureDownstreamDiagnosticStep = (
     burgPort,
     burgCulture,
     burgPopulation,
+    burgPackIds,
+    burgCapitalScores,
+    burgTownScores,
+    burgShortNameDraws,
+    burgFullNameDraws,
     stateCenterBurg,
     stateCulture,
     stateForm,

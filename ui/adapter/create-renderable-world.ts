@@ -1,3 +1,4 @@
+import { curveCatmullRom, line } from "d3-shape";
 import type { WorldGraphV1 } from "fmg-lib";
 import type {
   RenderBurg,
@@ -6,6 +7,7 @@ import type {
   RenderMilitary,
   RenderProvince,
   RenderReligion,
+  RenderRiverPath,
   RenderRiverSegment,
   RenderRoute,
   RenderState,
@@ -204,9 +206,302 @@ const getRiverOffset = (
   return widthFactor * (lengthWidth + fluxWidth) + startingWidth;
 };
 
+const buildRiverMaskPath = (points: readonly RiverPoint[]): string => {
+  if (points.length === 0) {
+    return "";
+  }
+
+  const commands = [
+    `M${Math.round(points[0]?.[0] ?? 0)},${Math.round(points[0]?.[1] ?? 0)}`,
+  ];
+  for (let index = 1; index < points.length; index += 1) {
+    commands.push(
+      `L${Math.round(points[index]?.[0] ?? 0)},${Math.round(
+        points[index]?.[1] ?? 0,
+      )}`,
+    );
+  }
+  return commands.join(" ");
+};
+
+const riverFillLine = line<[number, number]>().curve(
+  curveCatmullRom.alpha(0.1),
+);
+
+const roundPath = (path: string, factor: number): string =>
+  path.replace(/-?\d*\.?\d+(?:e[-+]?\d+)?/gi, (value) => {
+    const numeric = Number(value);
+    if (!Number.isFinite(numeric)) {
+      return value;
+    }
+    return `${Math.round(numeric * factor) / factor}`;
+  });
+
+const buildRiverFillPath = (
+  points: readonly RiverPoint[],
+  widthFactor: number,
+  startingWidth: number,
+): string => {
+  const left: [number, number][] = [];
+  const right: [number, number][] = [];
+  let flux = 0;
+
+  for (let pointIndex = 0; pointIndex < points.length; pointIndex += 1) {
+    const [x0, y0] = points[pointIndex - 1] ?? points[pointIndex] ?? [0, 0, 0];
+    const [x1, y1, pointFlux] = points[pointIndex] ?? [0, 0, 0];
+    const [x2, y2] = points[pointIndex + 1] ?? points[pointIndex] ?? [0, 0, 0];
+    if (pointFlux > flux) {
+      flux = pointFlux;
+    }
+
+    const offset = getRiverOffset(flux, pointIndex, widthFactor, startingWidth);
+    const angle = Math.atan2(y0 - y2, x0 - x2);
+    const sinOffset = Math.sin(angle) * offset;
+    const cosOffset = Math.cos(angle) * offset;
+    left.push([x1 - sinOffset, y1 + cosOffset]);
+    right.push([x1 + sinOffset, y1 - cosOffset]);
+  }
+
+  const rightPath = riverFillLine([...right].reverse()) ?? "";
+  const leftPath = riverFillLine(left) ?? "";
+  const leftCurve = leftPath.includes("C")
+    ? leftPath.slice(leftPath.indexOf("C"))
+    : leftPath;
+  return roundPath(`${rightPath}${leftCurve}`, 10);
+};
+
 const collectTerrainFeatures = (
   world: WorldGraphV1,
 ): readonly RenderTerrainFeature[] => {
+  const vertexCells: number[][] = Array.from(
+    { length: world.packVertexX.length },
+    () => [],
+  );
+  for (let packId = 0; packId < world.packCellCount; packId += 1) {
+    const [start, end] = readRange(
+      world.packCellVertexOffsets,
+      world.packCellVertices.length,
+      packId,
+    );
+    for (let cursor = start; cursor < end; cursor += 1) {
+      const vertexId = world.packCellVertices[cursor] ?? 0;
+      const touched = vertexCells[vertexId];
+      if (touched && touched[touched.length - 1] !== packId) {
+        touched.push(packId);
+      }
+    }
+  }
+
+  const isFeatureBorderCell = (featureId: number, packId: number): boolean => {
+    const [vertexStart, vertexEnd] = readRange(
+      world.packCellVertexOffsets,
+      world.packCellVertices.length,
+      packId,
+    );
+    for (let cursor = vertexStart; cursor < vertexEnd; cursor += 1) {
+      const vertexId = world.packCellVertices[cursor] ?? 0;
+      const x = world.packVertexX[vertexId] ?? 0;
+      const y = world.packVertexY[vertexId] ?? 0;
+      if (x <= 0 || y <= 0 || x >= world.width || y >= world.height) {
+        return true;
+      }
+    }
+
+    const [neighborStart, neighborEnd] = readRange(
+      world.packNeighborOffsets,
+      world.packNeighbors.length,
+      packId,
+    );
+    for (let cursor = neighborStart; cursor < neighborEnd; cursor += 1) {
+      const neighborId = world.packNeighbors[cursor] ?? -1;
+      if (neighborId < 0) {
+        return true;
+      }
+      if ((world.packCellsFeatureId[neighborId] ?? 0) !== featureId) {
+        return true;
+      }
+    }
+
+    return false;
+  };
+
+  const normalizeFeatureChain = (
+    featureId: number,
+    vertexChain: Uint32Array | null,
+  ): Uint32Array | null => {
+    if (!vertexChain || vertexChain.length === 0) {
+      return null;
+    }
+
+    let startCell = world.packFeatureFirstCell[featureId] ?? 0;
+    if (!isFeatureBorderCell(featureId, startCell)) {
+      for (let packId = 0; packId < world.packCellCount; packId += 1) {
+        if ((world.packCellsFeatureId[packId] ?? 0) !== featureId) {
+          continue;
+        }
+        if (isFeatureBorderCell(featureId, packId)) {
+          startCell = packId;
+          break;
+        }
+      }
+    }
+
+    const [start, end] = readRange(
+      world.packCellVertexOffsets,
+      world.packCellVertices.length,
+      startCell,
+    );
+    let startingVertex = -1;
+    for (let cursor = start; cursor < end; cursor += 1) {
+      const vertexId = world.packCellVertices[cursor] ?? -1;
+      if (
+        vertexId >= 0 &&
+        (vertexCells[vertexId] ?? []).some(
+          (packId) => (world.packCellsFeatureId[packId] ?? 0) !== featureId,
+        )
+      ) {
+        startingVertex = vertexId;
+        break;
+      }
+    }
+
+    if (startingVertex < 0) {
+      return vertexChain;
+    }
+
+    const chain = Array.from(vertexChain);
+    const startIndex = chain.indexOf(startingVertex);
+    if (startIndex < 0) {
+      return vertexChain;
+    }
+
+    const rotated = chain.slice(startIndex).concat(chain.slice(0, startIndex));
+
+    const cellVertices = Array.from(world.packCellVertices.slice(start, end));
+    const vertexIndexInCell = cellVertices.indexOf(startingVertex);
+    if (vertexIndexInCell < 0) {
+      return Uint32Array.from(rotated);
+    }
+
+    const nextCellVertex =
+      cellVertices[(vertexIndexInCell + 1) % cellVertices.length] ?? -1;
+    const previousCellVertex =
+      cellVertices[
+        (vertexIndexInCell - 1 + cellVertices.length) % cellVertices.length
+      ] ?? -1;
+
+    if (rotated[1] === nextCellVertex || rotated[1] !== previousCellVertex) {
+      return Uint32Array.from(rotated);
+    }
+
+    return Uint32Array.from([
+      rotated[0] ?? startingVertex,
+      ...rotated.slice(1).reverse(),
+    ]);
+  };
+
+  const traceExactFeatureVertexChain = (
+    featureId: number,
+  ): Uint32Array | null => {
+    let startCell = world.packFeatureFirstCell[featureId] ?? 0;
+    if (!isFeatureBorderCell(featureId, startCell)) {
+      for (let packId = 0; packId < world.packCellCount; packId += 1) {
+        if ((world.packCellsFeatureId[packId] ?? 0) !== featureId) {
+          continue;
+        }
+        if (isFeatureBorderCell(featureId, packId)) {
+          startCell = packId;
+          break;
+        }
+      }
+    }
+
+    const [start, end] = readRange(
+      world.packCellVertexOffsets,
+      world.packCellVertices.length,
+      startCell,
+    );
+    let startingVertex = -1;
+    for (let cursor = start; cursor < end; cursor += 1) {
+      const vertexId = world.packCellVertices[cursor] ?? -1;
+      if (vertexId < 0) {
+        continue;
+      }
+      const [cellStart, cellEnd] = readRange(
+        world.packVertexCellOffsets,
+        world.packVertexCells.length,
+        vertexId,
+      );
+      const hasDifferentType = Array.from(
+        world.packVertexCells.slice(cellStart, cellEnd),
+      ).some((packId) => (world.packCellsFeatureId[packId] ?? 0) !== featureId);
+      if (hasDifferentType) {
+        startingVertex = vertexId;
+        break;
+      }
+    }
+
+    if (startingVertex < 0) {
+      return normalizeFeatureChain(featureId, null);
+    }
+
+    const chain: number[] = [];
+    let next = startingVertex;
+    const maxIterations = Math.max(1, world.packVertexX.length);
+    for (
+      let iteration = 0;
+      iteration === 0 || next !== startingVertex;
+      iteration += 1
+    ) {
+      const previous = chain.length > 0 ? (chain[chain.length - 1] ?? -1) : -1;
+      const current = next;
+      chain.push(current);
+
+      const [cellStart, cellEnd] = readRange(
+        world.packVertexCellOffsets,
+        world.packVertexCells.length,
+        current,
+      );
+      const [neighborStart, neighborEnd] = readRange(
+        world.packVertexNeighborOffsets,
+        world.packVertexNeighbors.length,
+        current,
+      );
+      const cells = Array.from(world.packVertexCells.slice(cellStart, cellEnd));
+      const neighbors = Array.from(
+        world.packVertexNeighbors.slice(neighborStart, neighborEnd),
+      );
+      const c1 =
+        cells[0] !== undefined &&
+        (world.packCellsFeatureId[cells[0]] ?? 0) === featureId;
+      const c2 =
+        cells[1] !== undefined &&
+        (world.packCellsFeatureId[cells[1]] ?? 0) === featureId;
+      const c3 =
+        cells[2] !== undefined &&
+        (world.packCellsFeatureId[cells[2]] ?? 0) === featureId;
+      const v1 = neighbors[0] ?? current;
+      const v2 = neighbors[1] ?? current;
+      const v3 = neighbors[2] ?? current;
+
+      if (v1 !== previous && c1 !== c2) {
+        next = v1;
+      } else if (v2 !== previous && c2 !== c3) {
+        next = v2;
+      } else if (v3 !== previous && c1 !== c3) {
+        next = v3;
+      } else {
+        break;
+      }
+
+      if (next === current || iteration >= maxIterations) {
+        break;
+      }
+    }
+
+    return chain.length >= 3 ? Uint32Array.from(chain) : null;
+  };
+
   const terrainFeatures: RenderTerrainFeature[] = [];
 
   for (let featureId = 1; featureId <= world.packFeatureCount; featureId += 1) {
@@ -216,6 +511,7 @@ const collectTerrainFeatures = (
     }
 
     const rings: Float32Array[] = [];
+    let largestChain: Uint32Array | null = null;
     let area = 0;
 
     const [chainStart, chainEnd] = readRange(
@@ -234,6 +530,9 @@ const collectTerrainFeatures = (
       }
 
       const vertexIds = world.packFeatureVertices.slice(vertexStart, vertexEnd);
+      if (!largestChain || vertexIds.length > largestChain.length) {
+        largestChain = vertexIds;
+      }
       const polygon = new Float32Array(vertexIds.length * 2);
       for (let index = 0; index < vertexIds.length; index += 1) {
         const vertexId = vertexIds[index] ?? 0;
@@ -258,6 +557,10 @@ const collectTerrainFeatures = (
       id: featureId,
       type: featureType,
       rings,
+      pathVertexChain:
+        featureType === 3
+          ? traceExactFeatureVertexChain(featureId)
+          : normalizeFeatureChain(featureId, largestChain),
       area,
       height: world.packH[world.packFeatureFirstCell[featureId] ?? 0] ?? 0,
       group: world.packFeatureGroup[featureId] ?? 0,
@@ -274,8 +577,9 @@ const collectTerrainFeatures = (
 
 const collectRiverSegments = (
   world: WorldGraphV1,
-): readonly RenderRiverSegment[] => {
+): readonly [readonly RenderRiverSegment[], readonly RenderRiverPath[]] => {
   const segments: RenderRiverSegment[] = [];
+  const paths: RenderRiverPath[] = [];
 
   if (world.packRiverCellOffsets.length > 1) {
     const defaultWidthFactor = 1 / (world.requestedCells / 10000) ** 0.25;
@@ -298,10 +602,23 @@ const collectRiverSegments = (
       }
 
       const meandered = addRiverMeandering(world, riverCells);
+      const maskPath = buildRiverMaskPath(meandered);
       const widthFactor = mainStemWidthFactor;
       const startingWidth = getRiverSourceWidth(
         world.packFlow[sourcePackId] ?? 0,
       );
+      const fillPath = buildRiverFillPath(
+        meandered,
+        widthFactor,
+        startingWidth,
+      );
+      if (maskPath) {
+        paths.push({
+          river: world.packRiver[sourcePackId] ?? 0,
+          maskPath,
+          fillPath,
+        });
+      }
       for (let pointIndex = 1; pointIndex < meandered.length; pointIndex += 1) {
         const previous = meandered[pointIndex - 1];
         const current = meandered[pointIndex];
@@ -326,7 +643,7 @@ const collectRiverSegments = (
     }
 
     if (segments.length > 0) {
-      return segments;
+      return [segments, paths];
     }
   }
 
@@ -372,7 +689,7 @@ const collectRiverSegments = (
     }
   }
 
-  return segments;
+  return [segments, paths];
 };
 
 const collectStates = (world: WorldGraphV1): readonly RenderState[] => {
@@ -637,6 +954,7 @@ export const buildRenderableWorld = (world: WorldGraphV1): RenderableWorld => {
 
   const states = collectStates(world);
   const stateCenters = createStateCenterMap(states);
+  const [riverSegments, riverPaths] = collectRiverSegments(world);
 
   return {
     source: world,
@@ -655,6 +973,7 @@ export const buildRenderableWorld = (world: WorldGraphV1): RenderableWorld => {
     zones: collectZones(world),
     burgs: collectBurgs(world),
     terrainFeatures: collectTerrainFeatures(world),
-    riverSegments: collectRiverSegments(world),
+    riverSegments,
+    riverPaths,
   };
 };

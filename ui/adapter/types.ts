@@ -100,6 +100,7 @@ export type RenderTerrainFeature = Readonly<{
   id: number;
   type: 2 | 3;
   rings: ReadonlyArray<Float32Array>;
+  pathVertexChain: Uint32Array | null;
   area: number;
   height: number;
   group: number;
@@ -113,6 +114,12 @@ export type RenderRiverSegment = Readonly<{
   toX: number;
   toY: number;
   width: number;
+}>;
+
+export type RenderRiverPath = Readonly<{
+  river: number;
+  maskPath: string;
+  fillPath: string;
 }>;
 
 export type RenderableWorld = Readonly<{
@@ -138,6 +145,7 @@ export type RenderableWorld = Readonly<{
   burgs: ReadonlyArray<RenderBurg>;
   terrainFeatures: ReadonlyArray<RenderTerrainFeature>;
   riverSegments: ReadonlyArray<RenderRiverSegment>;
+  riverPaths: ReadonlyArray<RenderRiverPath>;
 }>;
 
 export type LayerVisibilityState = Readonly<{
@@ -158,8 +166,13 @@ export type LayerVisibilityState = Readonly<{
 
 export type StylePreset = Readonly<{
   oceanColor: string;
+  oceanLayerColor?: string;
+  oceanLayerAlpha?: number;
   landColorLow: string;
   landColorHigh: string;
+  landColorMid?: string;
+  landColorUpperMid?: string;
+  landColorPeak?: string;
   riverColor: string;
   stateLineColor: string;
   provinceLineColor: string;

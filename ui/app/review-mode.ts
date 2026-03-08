@@ -21,10 +21,15 @@ export const PHYSICAL_CORE_VISIBILITY: LayerVisibilityState = {
 };
 
 export const PHYSICAL_CORE_STYLE: StylePreset = {
-  oceanColor: "#8ea9d4",
-  landColorLow: "#c6d6a4",
-  landColorHigh: "#839d6b",
-  riverColor: "#6c98d8",
+  oceanColor: "rgb(105, 137, 185)",
+  oceanLayerColor: "#ecf2f9",
+  oceanLayerAlpha: 0.13,
+  landColorLow: "rgb(105, 189, 169)",
+  landColorMid: "rgb(143, 210, 164)",
+  landColorHigh: "rgb(251, 248, 176)",
+  landColorUpperMid: "rgb(240, 112, 74)",
+  landColorPeak: "rgb(158, 1, 66)",
+  riverColor: "rgb(93, 151, 187)",
   stateLineColor: "#c57b67",
   provinceLineColor: "#d8c89e",
   burgColor: "#24344f",

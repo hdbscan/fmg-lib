@@ -8,6 +8,10 @@ import type {
   RenderableWorld,
   StylePreset,
 } from "../adapter";
+import {
+  buildFeaturePath,
+  buildFeaturePathFromVertexChain,
+} from "./feature-path";
 import type {
   MapRenderer,
   RenderLayer,
@@ -41,6 +45,27 @@ const get2D = (
 };
 
 const buildLandScale = (style: StylePreset): ((height: number) => string) => {
+  if (style.landColorMid && style.landColorUpperMid && style.landColorPeak) {
+    const scale = scaleLinear<string>()
+      .domain([20, 26, 50, 80, 100])
+      .range([
+        style.landColorLow,
+        style.landColorMid,
+        style.landColorHigh,
+        style.landColorUpperMid,
+        style.landColorPeak,
+      ])
+      .interpolate(interpolateRgb)
+      .clamp(true);
+    return (height: number) => {
+      const quantized =
+        height <= 20
+          ? 20
+          : 20 + Math.floor((Math.min(height, 100) - 20) / 6) * 6;
+      return scale(quantized);
+    };
+  }
+
   return scaleLinear<string>()
     .domain([20, 100])
     .range([style.landColorLow, style.landColorHigh])
@@ -202,7 +227,28 @@ const tracePolygon = (
 const fillTerrainFeature = (
   context: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
   rings: readonly Float32Array[],
+  width: number,
+  height: number,
+  feature?: RenderableWorld["terrainFeatures"][number],
+  world?: RenderableWorld,
 ): void => {
+  if (typeof Path2D !== "undefined") {
+    const path =
+      feature?.pathVertexChain && world
+        ? buildFeaturePathFromVertexChain(
+            feature.pathVertexChain,
+            world.source.packVertexX,
+            world.source.packVertexY,
+            width,
+            height,
+          )
+        : buildFeaturePath(rings, width, height);
+    if (path) {
+      context.fill(new Path2D(path), "evenodd");
+      return;
+    }
+  }
+
   context.beginPath();
   for (const ring of rings) {
     tracePolygon(context, ring);
@@ -213,7 +259,28 @@ const fillTerrainFeature = (
 const strokeTerrainFeature = (
   context: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
   rings: readonly Float32Array[],
+  width: number,
+  height: number,
+  feature?: RenderableWorld["terrainFeatures"][number],
+  world?: RenderableWorld,
 ): void => {
+  if (typeof Path2D !== "undefined") {
+    const path =
+      feature?.pathVertexChain && world
+        ? buildFeaturePathFromVertexChain(
+            feature.pathVertexChain,
+            world.source.packVertexX,
+            world.source.packVertexY,
+            width,
+            height,
+          )
+        : buildFeaturePath(rings, width, height);
+    if (path) {
+      context.stroke(new Path2D(path));
+      return;
+    }
+  }
+
   context.beginPath();
   for (const ring of rings) {
     tracePolygon(context, ring);
@@ -431,6 +498,20 @@ export class CanvasMapRenderer implements MapRenderer {
 
     const landScale = buildLandScale(this.style);
 
+    if (this.style.oceanLayerColor && this.style.oceanLayerAlpha) {
+      context.fillStyle = this.style.oceanLayerColor;
+      context.globalAlpha = this.style.oceanLayerAlpha;
+      for (const depth of [-6, -3, -1]) {
+        for (const cell of this.world.cells) {
+          if ((this.world.source.cellsCoast[cell.id] ?? 0) !== depth) {
+            continue;
+          }
+          fillPolygon(context, cell.polygon);
+        }
+      }
+      context.globalAlpha = 1;
+    }
+
     if (
       this.terrainGeometryMode === "packed" &&
       this.world.terrainFeatures.length > 0
@@ -440,7 +521,17 @@ export class CanvasMapRenderer implements MapRenderer {
       context.lineCap = "round";
       context.lineJoin = "round";
       for (const feature of this.world.terrainFeatures) {
-        strokeTerrainFeature(context, feature.rings);
+        if (feature.type !== 3) {
+          continue;
+        }
+        strokeTerrainFeature(
+          context,
+          feature.rings,
+          surface.width,
+          surface.height,
+          feature,
+          this.world,
+        );
       }
 
       for (const cell of this.world.cells) {
@@ -471,7 +562,17 @@ export class CanvasMapRenderer implements MapRenderer {
       context.lineCap = "round";
       context.lineJoin = "round";
       for (const feature of this.world.terrainFeatures) {
-        strokeTerrainFeature(context, feature.rings);
+        if (feature.type !== 3) {
+          continue;
+        }
+        strokeTerrainFeature(
+          context,
+          feature.rings,
+          surface.width,
+          surface.height,
+          feature,
+          this.world,
+        );
       }
 
       if (!this.visibility.rivers) {
@@ -586,7 +687,17 @@ export class CanvasMapRenderer implements MapRenderer {
       this.world.terrainFeatures.length > 0
     ) {
       for (const feature of this.world.terrainFeatures) {
-        strokeTerrainFeature(context, feature.rings);
+        if (feature.type !== 3) {
+          continue;
+        }
+        strokeTerrainFeature(
+          context,
+          feature.rings,
+          surface.width,
+          surface.height,
+          feature,
+          this.world,
+        );
       }
       return;
     }

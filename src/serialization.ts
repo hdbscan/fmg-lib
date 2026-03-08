@@ -203,6 +203,16 @@ export const serializeWorld = (world: WorldGraphV1): string => {
       packHarbor: encodeTypedArray(world.packHarbor, "u8"),
       packVertexX: encodeTypedArray(world.packVertexX, "f32"),
       packVertexY: encodeTypedArray(world.packVertexY, "f32"),
+      packVertexCellOffsets: encodeTypedArray(
+        world.packVertexCellOffsets,
+        "u32",
+      ),
+      packVertexCells: encodeTypedArray(world.packVertexCells, "u32"),
+      packVertexNeighborOffsets: encodeTypedArray(
+        world.packVertexNeighborOffsets,
+        "u32",
+      ),
+      packVertexNeighbors: encodeTypedArray(world.packVertexNeighbors, "u32"),
       packCellVertexOffsets: encodeTypedArray(
         world.packCellVertexOffsets,
         "u32",
@@ -423,6 +433,18 @@ const deserializeV1: WorldDeserializer = (value: unknown): WorldGraphV1 => {
   const packHarbor = decodeTypedArray(world.arrays.packHarbor);
   const packVertexX = decodeTypedArray(world.arrays.packVertexX);
   const packVertexY = decodeTypedArray(world.arrays.packVertexY);
+  const packVertexCellOffsets = world.arrays.packVertexCellOffsets
+    ? decodeTypedArray(world.arrays.packVertexCellOffsets)
+    : new Uint32Array(1);
+  const packVertexCells = world.arrays.packVertexCells
+    ? decodeTypedArray(world.arrays.packVertexCells)
+    : new Uint32Array(0);
+  const packVertexNeighborOffsets = world.arrays.packVertexNeighborOffsets
+    ? decodeTypedArray(world.arrays.packVertexNeighborOffsets)
+    : new Uint32Array(1);
+  const packVertexNeighbors = world.arrays.packVertexNeighbors
+    ? decodeTypedArray(world.arrays.packVertexNeighbors)
+    : new Uint32Array(0);
   const packCellVertexOffsets = decodeTypedArray(
     world.arrays.packCellVertexOffsets,
   );
@@ -536,6 +558,10 @@ const deserializeV1: WorldDeserializer = (value: unknown): WorldGraphV1 => {
     !(packHarbor instanceof Uint8Array) ||
     !(packVertexX instanceof Float32Array) ||
     !(packVertexY instanceof Float32Array) ||
+    !(packVertexCellOffsets instanceof Uint32Array) ||
+    !(packVertexCells instanceof Uint32Array) ||
+    !(packVertexNeighborOffsets instanceof Uint32Array) ||
+    !(packVertexNeighbors instanceof Uint32Array) ||
     !(packCellVertexOffsets instanceof Uint32Array) ||
     !(packCellVertices instanceof Uint32Array) ||
     !(vertexX instanceof Float32Array) ||
@@ -671,6 +697,10 @@ const deserializeV1: WorldDeserializer = (value: unknown): WorldGraphV1 => {
     packHarbor,
     packVertexX,
     packVertexY,
+    packVertexCellOffsets,
+    packVertexCells,
+    packVertexNeighborOffsets,
+    packVertexNeighbors,
     packCellVertexOffsets,
     packCellVertices,
     vertexX,

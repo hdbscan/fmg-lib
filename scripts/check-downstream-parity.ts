@@ -63,6 +63,188 @@ const fetchUpstreamDownstreamDiagnostics = async (
     const page = await browser.newPage({
       viewport: { width: 1280, height: 900 },
     });
+    await page.addInitScript(() => {
+      const NativeInt16Array = Int16Array;
+      let inBurgGenerate = false;
+      let scoreCaptureIndex = 0;
+
+      function WrappedInt16Array(arg?: ArrayLike<number> | number) {
+        const value = new NativeInt16Array(arg as never);
+        if (
+          inBurgGenerate &&
+          typeof arg === "object" &&
+          arg !== null &&
+          "length" in arg &&
+          value.length > 5000
+        ) {
+          scoreCaptureIndex += 1;
+          if (scoreCaptureIndex === 1) {
+            (globalThis as Record<string, unknown>).__burgCapitalScores =
+              Array.from(value);
+          } else if (scoreCaptureIndex === 2) {
+            (globalThis as Record<string, unknown>).__burgTownScores =
+              Array.from(value);
+          }
+        }
+        return value;
+      }
+
+      WrappedInt16Array.prototype = NativeInt16Array.prototype;
+      Object.setPrototypeOf(WrappedInt16Array, NativeInt16Array);
+      globalThis.Int16Array =
+        WrappedInt16Array as unknown as Int16ArrayConstructor;
+
+      let burgsValue: unknown;
+      let namesValue: unknown;
+      Object.defineProperty(globalThis, "Burgs", {
+        configurable: true,
+        get() {
+          return burgsValue;
+        },
+        set(value) {
+          if (
+            value &&
+            typeof (value as { generate?: unknown }).generate === "function"
+          ) {
+            const original = (
+              value as { generate: (...args: unknown[]) => unknown }
+            ).generate.bind(value);
+            (value as { generate: (...args: unknown[]) => unknown }).generate =
+              (...args: unknown[]) => {
+                inBurgGenerate = true;
+                scoreCaptureIndex = 0;
+                try {
+                  const result = original(...args);
+                  (globalThis as Record<string, unknown>).__burgPackIds = (
+                    (
+                      globalThis as {
+                        pack?: { burgs?: Array<{ cell?: number }> };
+                      }
+                    ).pack?.burgs ?? []
+                  ).map((burg) => Number(burg.cell ?? 0));
+                  return result;
+                } finally {
+                  inBurgGenerate = false;
+                }
+              };
+          }
+          burgsValue = value;
+        },
+      });
+      Object.defineProperty(globalThis, "Names", {
+        configurable: true,
+        get() {
+          return namesValue;
+        },
+        set(value) {
+          if (value) {
+            const shortCalls: number[] = [0];
+            const fullCalls: number[] = [0];
+            const typedValue = value as {
+              getCultureShort?: (culture: number) => string;
+              getCulture?: (culture: number, ...args: unknown[]) => string;
+            };
+            const originalShort = typedValue.getCultureShort?.bind(value);
+            if (originalShort) {
+              typedValue.getCultureShort = (culture: number) => {
+                const randomWithState = Math.random as (() => number) & {
+                  exportState?: () => readonly [number, number, number, number];
+                };
+                const before = randomWithState.exportState?.() as
+                  | readonly [number, number, number, number]
+                  | undefined;
+                const result = originalShort(culture);
+                const after = randomWithState.exportState?.() as
+                  | readonly [number, number, number, number]
+                  | undefined;
+                if (before && after) {
+                  const computeDraws = () => {
+                    let draws = 0;
+                    const state = [...before] as [
+                      number,
+                      number,
+                      number,
+                      number,
+                    ];
+                    while (draws < 512) {
+                      if (
+                        Math.abs(state[0] - after[0]) < 1e-15 &&
+                        Math.abs(state[1] - after[1]) < 1e-15 &&
+                        Math.abs(state[2] - after[2]) < 1e-15 &&
+                        state[3] === after[3]
+                      ) {
+                        return draws;
+                      }
+                      const next =
+                        2091639 * state[0] + state[3] * 2.3283064365386963e-10;
+                      state[0] = state[1];
+                      state[1] = state[2];
+                      state[3] = next | 0;
+                      state[2] = next - state[3];
+                      draws += 1;
+                    }
+                    return 0;
+                  };
+                  shortCalls.push(computeDraws());
+                  (globalThis as Record<string, unknown>).__burgShortNameDraws =
+                    shortCalls;
+                }
+                return result;
+              };
+            }
+            const originalFull = typedValue.getCulture?.bind(value);
+            if (originalFull) {
+              typedValue.getCulture = (culture: number, ...args: unknown[]) => {
+                const randomWithState = Math.random as (() => number) & {
+                  exportState?: () => readonly [number, number, number, number];
+                };
+                const before = randomWithState.exportState?.() as
+                  | readonly [number, number, number, number]
+                  | undefined;
+                const result = originalFull(culture, ...args);
+                const after = randomWithState.exportState?.() as
+                  | readonly [number, number, number, number]
+                  | undefined;
+                if (before && after) {
+                  const computeDraws = () => {
+                    let draws = 0;
+                    const state = [...before] as [
+                      number,
+                      number,
+                      number,
+                      number,
+                    ];
+                    while (draws < 512) {
+                      if (
+                        Math.abs(state[0] - after[0]) < 1e-15 &&
+                        Math.abs(state[1] - after[1]) < 1e-15 &&
+                        Math.abs(state[2] - after[2]) < 1e-15 &&
+                        state[3] === after[3]
+                      ) {
+                        return draws;
+                      }
+                      const next =
+                        2091639 * state[0] + state[3] * 2.3283064365386963e-10;
+                      state[0] = state[1];
+                      state[1] = state[2];
+                      state[3] = next | 0;
+                      state[2] = next - state[3];
+                      draws += 1;
+                    }
+                    return 0;
+                  };
+                  fullCalls.push(computeDraws());
+                  (globalThis as Record<string, unknown>).__burgFullNameDraws =
+                    fullCalls;
+                }
+                return result;
+              };
+            }
+          }
+          namesValue = value;
+        },
+      });
+    });
     await page.goto(sourceUrl, { waitUntil: "domcontentloaded" });
     await page.waitForFunction(
       () =>
@@ -86,8 +268,22 @@ const fetchUpstreamDownstreamDiagnostics = async (
         ).join("");
       };
       const globalData = globalThis as Record<string, unknown>;
+      const burgCapitalScores =
+        (globalData.__burgCapitalScores as number[] | undefined) ?? [];
+      const burgTownScores =
+        (globalData.__burgTownScores as number[] | undefined) ?? [];
+      const capturedBurgPackIds =
+        (globalData.__burgPackIds as number[] | undefined) ?? [];
+      const burgShortNameDraws = (globalData.__burgShortNameDraws as
+        | number[]
+        | undefined) ?? [0];
+      const burgFullNameDraws = (globalData.__burgFullNameDraws as
+        | number[]
+        | undefined) ?? [0];
       const grid = globalData.grid as {
         cells: {
+          temp?: ArrayLike<number>;
+          biome?: ArrayLike<number>;
           culture?: ArrayLike<number>;
           burg?: ArrayLike<number>;
           state?: ArrayLike<number>;
@@ -101,6 +297,8 @@ const fetchUpstreamDownstreamDiagnostics = async (
           g: ArrayLike<number>;
           h: ArrayLike<number>;
           p: ArrayLike<readonly [number, number]>;
+          t?: ArrayLike<number>;
+          biome?: ArrayLike<number>;
           culture?: ArrayLike<number>;
           burg?: ArrayLike<number>;
           state?: ArrayLike<number>;
@@ -135,6 +333,8 @@ const fetchUpstreamDownstreamDiagnostics = async (
         }>;
         cultures: Array<{
           center?: number;
+          type?: string;
+          expansionism?: number;
         }>;
         routes: Array<{
           i: number;
@@ -155,6 +355,24 @@ const fetchUpstreamDownstreamDiagnostics = async (
           { length: pack.cells.i.length },
           (_, packId) => source?.[packId] ?? 0,
         );
+      const flattenNeighbors = (): {
+        offsets: number[];
+        neighbors: number[];
+      } => {
+        const offsets = [0];
+        const neighbors: number[] = [];
+        const cells = (pack.cells as { c?: ArrayLike<ArrayLike<number>> }).c;
+        for (let packId = 0; packId < pack.cells.i.length; packId += 1) {
+          const current = cells?.[packId];
+          if (current) {
+            for (let index = 0; index < current.length; index += 1) {
+              neighbors.push(Number(current[index] ?? 0));
+            }
+          }
+          offsets.push(neighbors.length);
+        }
+        return { offsets, neighbors };
+      };
       const toNumericReligionType = (
         value: string | number | undefined,
       ): number => {
@@ -163,6 +381,15 @@ const fetchUpstreamDownstreamDiagnostics = async (
         if (value === "Organized") return 2;
         if (value === "Cult") return 3;
         if (value === "Heresy") return 4;
+        return 0;
+      };
+      const toNumericCultureType = (value: string | undefined): number => {
+        if (value === "Lake") return 1;
+        if (value === "Naval") return 2;
+        if (value === "River") return 3;
+        if (value === "Nomadic") return 4;
+        if (value === "Hunting") return 5;
+        if (value === "Highland") return 6;
         return 0;
       };
       const routeValues = pack.routes.flatMap((route) => [
@@ -202,6 +429,26 @@ const fetchUpstreamDownstreamDiagnostics = async (
         const cultureCenterSamples: number[] = [];
         const cultureCenterSampleIndices: number[] = [];
         const cultureCenterSampleOffsets = [0];
+        const cultureSuitability = projectPack(
+          (pack.cells as { s?: ArrayLike<number> }).s,
+        );
+        const cultureNativeBiomes = [
+          0,
+          ...pack.cultures
+            .slice(1)
+            .map((culture) =>
+              Number(pack.cells.biome?.[culture.center ?? 0] ?? 0),
+            ),
+        ];
+        const cultureExpansionism = [
+          0,
+          ...pack.cultures
+            .slice(1)
+            .map((culture) =>
+              Math.round(Number(culture.expansionism ?? 0) * 10),
+            ),
+        ];
+        const packedNeighbors = flattenNeighbors();
         if (key === "downstream:cultures") {
           const originalRandom = Math.random;
           (globalThis as { Ice?: { generate: () => void } }).Ice?.generate();
@@ -417,6 +664,22 @@ const fetchUpstreamDownstreamDiagnostics = async (
           cultureCenterSamples,
           cultureCenterSampleIndices,
           cultureCenterSampleOffsets,
+          cultureSuitability,
+          culturePlacementCoast: projectPack(pack.cells.t),
+          culturePlacementTemp: projectGrid(grid.cells.temp ?? []),
+          culturePlacementBiome: pack.cells.biome
+            ? projectPack(pack.cells.biome)
+            : projectGrid(grid.cells.biome ?? []),
+          cultureNativeBiomes,
+          cultureExpansionism,
+          packNeighborOffsets: packedNeighbors.offsets,
+          packNeighbors: packedNeighbors.neighbors,
+          packPointX: Array.from(pack.cells.p, (point) =>
+            Number(point[0] ?? 0),
+          ),
+          packPointY: Array.from(pack.cells.p, (point) =>
+            Number(point[1] ?? 0),
+          ),
           packCulture,
           packBurg,
           packState,
@@ -427,6 +690,12 @@ const fetchUpstreamDownstreamDiagnostics = async (
           burgPort,
           burgCulture,
           burgPopulation,
+          burgPackIds:
+            capturedBurgPackIds.length > 0 ? capturedBurgPackIds : burgCell,
+          burgCapitalScores,
+          burgTownScores,
+          burgShortNameDraws,
+          burgFullNameDraws,
           stateCenterBurg,
           stateCulture,
           stateForm,

@@ -133,6 +133,14 @@ const createContext = (
       cultureCenterSamples: null,
       cultureCenterSampleIndices: null,
       cultureSuitability: null,
+      cultureNativeBiomes: null,
+      cultureExpansionism: null,
+      cultureCosts: null,
+      culturePredecessor: null,
+      burgCapitalScores: null,
+      burgTownScores: null,
+      burgShortNameDraws: null,
+      burgFullNameDraws: null,
     },
     world: {
       cellCount: 0,
@@ -249,6 +257,10 @@ const createContext = (
       packHarbor: new Uint8Array(0),
       packVertexX: new Float32Array(0),
       packVertexY: new Float32Array(0),
+      packVertexCellOffsets: new Uint32Array(0),
+      packVertexCells: new Uint32Array(0),
+      packVertexNeighborOffsets: new Uint32Array(0),
+      packVertexNeighbors: new Uint32Array(0),
       packCellVertexOffsets: new Uint32Array(0),
       packCellVertices: new Uint32Array(0),
       vertexX: new Float32Array(0),
@@ -392,6 +404,10 @@ const toWorldGraph = (context: GenerationContext): WorldGraphV1 => {
     packHarbor: world.packHarbor,
     packVertexX: world.packVertexX,
     packVertexY: world.packVertexY,
+    packVertexCellOffsets: world.packVertexCellOffsets,
+    packVertexCells: world.packVertexCells,
+    packVertexNeighborOffsets: world.packVertexNeighborOffsets,
+    packVertexNeighbors: world.packVertexNeighbors,
     packCellVertexOffsets: world.packCellVertexOffsets,
     packCellVertices: world.packCellVertices,
     vertexX: world.vertexX,
@@ -646,6 +662,30 @@ export const generateDownstreamDiagnostics = (
       : {}),
     ...(context.internal.cultureSuitability
       ? { cultureSuitability: context.internal.cultureSuitability }
+      : {}),
+    ...(context.internal.cultureNativeBiomes
+      ? { cultureNativeBiomes: context.internal.cultureNativeBiomes }
+      : {}),
+    ...(context.internal.cultureExpansionism
+      ? { cultureExpansionism: context.internal.cultureExpansionism }
+      : {}),
+    ...(context.internal.burgPackIds
+      ? { burgPackIds: context.internal.burgPackIds }
+      : {}),
+    ...(context.internal.burgCapitalScores
+      ? { burgCapitalScores: context.internal.burgCapitalScores }
+      : {}),
+    ...(context.internal.burgTownScores
+      ? { burgTownScores: context.internal.burgTownScores }
+      : {}),
+    ...(context.internal.burgShortNameDraws
+      ? { burgShortNameDraws: context.internal.burgShortNameDraws }
+      : {}),
+    ...(context.internal.burgFullNameDraws
+      ? { burgFullNameDraws: context.internal.burgFullNameDraws }
+      : {}),
+    ...(context.internal.packCellsBiome
+      ? { packBiome: context.internal.packCellsBiome }
       : {}),
     ...(context.internal.packCellsCulture
       ? { packCulture: context.internal.packCellsCulture }
