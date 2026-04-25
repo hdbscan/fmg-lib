@@ -1,10 +1,10 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { scaleSequential } from "d3-scale";
 import { interpolateSpectral } from "d3-scale-chromatic";
 import { curveBasisClosed, line } from "d3-shape";
 import { firefox } from "playwright";
-import { generateWorld } from "../src/index";
+import { generateWorld, serializeWorld } from "../src/index";
 import { buildGenerationConfigFromOracle } from "../src/internal/oracle-config";
 import { buildRenderableWorld } from "../ui/adapter";
 import { buildFeaturePathFromVertexChain } from "../ui/renderer/feature-path";
@@ -23,6 +23,7 @@ const DEFAULT_UPSTREAM_URL =
   "https://azgaar.github.io/Fantasy-Map-Generator/?seed=42424242&options=default";
 const DEFAULT_VIEWPORT = { width: 1280, height: 900 };
 const LOCAL_SELECTOR = '[data-screenshot="render-parity-canvas"]';
+const LOCAL_STYLED_SELECTOR = '[data-screenshot="render-parity-styled-svg"]';
 const LOCAL_COASTLINE_SELECTOR =
   '[data-screenshot="render-parity-coastline-svg"]';
 const LOCAL_RIVERS_SELECTOR = '[data-screenshot="render-parity-rivers-svg"]';
@@ -884,127 +885,6 @@ const createLocalMaskMarkup = (renderable, maskLayer) => {
 </html>`;
 };
 
-const createLocalStyledMarkup = (renderable) => {
-  const world = renderable.source;
-  const width = renderable.width;
-  const height = renderable.height;
-  const landFeatures = renderable.terrainFeatures.filter(
-    (feature) => feature.type === 3 && feature.pathVertexChain,
-  );
-  const lakeFeatures = renderable.terrainFeatures.filter(
-    (feature) => feature.type === 2 && feature.pathVertexChain,
-  );
-  const featureDefs = renderable.terrainFeatures
-    .filter((feature) => feature.pathVertexChain)
-    .map((feature) => {
-      const path = buildFeaturePathFromVertexChain(
-        feature.pathVertexChain,
-        world.packVertexX,
-        world.packVertexY,
-        width,
-        height,
-      );
-      return path
-        ? `<path d="${path}" id="feature_${feature.id}" data-f="${feature.id}"></path>`
-        : "";
-    })
-    .join("");
-  const landMask = landFeatures
-    .map((feature) => `<use href="#feature_${feature.id}" fill="white"></use>`)
-    .concat(
-      lakeFeatures.map(
-        (feature) => `<use href="#feature_${feature.id}" fill="black"></use>`,
-      ),
-    )
-    .join("");
-  const lakeUses = lakeFeatures
-    .map((feature) => `<use href="#feature_${feature.id}"></use>`)
-    .join("");
-  const coastlineUses = landFeatures
-    .map((feature) => `<use href="#feature_${feature.id}"></use>`)
-    .join("");
-  const riverPaths = renderable.riverPaths
-    .map((riverPath) => `<path d="${riverPath.fillPath}"></path>`)
-    .join("");
-  const landHeightPaths = buildHeightmapSvgPaths(world);
-  const oceanLayerPaths = buildOceanLayerSvgPaths(world);
-
-  return `<!doctype html>
-<html>
-  <head>
-    <meta charset="utf-8" />
-    <style>
-      html, body {
-        margin: 0;
-        width: 100%;
-        height: 100%;
-        overflow: hidden;
-        background: rgb(105, 137, 185);
-      }
-      svg {
-        width: 100vw;
-        height: 100vh;
-        display: block;
-        background: rgb(105, 137, 185);
-      }
-      #coastline { fill: none; stroke-linejoin: round; }
-      #sea_island { stroke: rgb(31, 56, 70); stroke-width: 0.7px; }
-      #freshwater { fill: rgb(166, 193, 253); stroke: rgb(95, 121, 157); stroke-width: 0.7px; }
-      #rivers { stroke: none; fill: rgb(93, 151, 187); fill-rule: nonzero; }
-      #terrs { fill-rule: evenodd; }
-    </style>
-  </head>
-  <body>
-    <svg data-local-styled="physical-core" viewBox="0 0 ${width} ${height}">
-      <defs>
-        <g id="featurePaths">${featureDefs}</g>
-        <mask id="land">${landMask}</mask>
-      </defs>
-      <g id="oceanBase"><rect x="0" y="0" width="${width}" height="${height}" fill="rgb(105, 137, 185)"></rect></g>
-      <g id="oceanLayers">${oceanLayerPaths}</g>
-      <g id="terrs"><g id="landHeights" mask="url(#land)"><rect x="0" y="0" width="${width}" height="${height}" fill="${createHeightColor(20)}"></rect>${landHeightPaths}</g></g>
-      <g id="lakes"><g id="freshwater">${lakeUses}</g></g>
-      <g id="rivers">${riverPaths}</g>
-      <g id="coastline"><g id="sea_island">${coastlineUses}</g></g>
-    </svg>
-  </body>
-</html>`;
-};
-
-const renderLocalStyledOnUpstreamPage = async (page, renderData) => {
-  await page.evaluate((data) => {
-    graphWidth = data.graphWidth;
-    graphHeight = data.graphHeight;
-    pack = data.pack;
-    grid = data.grid;
-    document
-      .getElementById("oceanBase")
-      ?.setAttribute("fill", "rgb(105, 137, 185)");
-    document.getElementById("oceanLayers")?.setAttribute("layers", "-6,-3,-1");
-    document.getElementById("landHeights")?.setAttribute("scheme", "bright");
-    document.getElementById("landHeights")?.setAttribute("skip", "5");
-    document.getElementById("landHeights")?.setAttribute("relax", "0");
-    document
-      .getElementById("landHeights")
-      ?.setAttribute("curve", "curveBasisClosed");
-    document.getElementById("oceanHeights")?.setAttribute("data-render", "0");
-    defs.select("#featurePaths").html("");
-    defs.select("#land").html("");
-    defs.select("#water").html("");
-    coastline.selectAll("g").html("");
-    lakes.selectAll("g").html("");
-    terrs.select("#oceanHeights").html("");
-    terrs.select("#landHeights").html("");
-    rivers.html("");
-    oceanLayers.html("");
-    drawFeatures();
-    drawHeightmap();
-    OceanLayers();
-    drawRivers();
-  }, renderData);
-  await page.waitForTimeout(1500);
-};
-
 const compareImages = async (browser, left, right, mode) => {
   const page = await browser.newPage({ viewport: { width: 8, height: 8 } });
   try {
@@ -1150,6 +1030,7 @@ if (import.meta.main) {
   const config = buildGenerationConfigFromOracle(oracle);
   const localWorld = generateWorld(config);
   const localRenderable = buildRenderableWorld(localWorld);
+  const serializedLocalWorld = serializeWorld(localWorld);
   const localServer = await startStaticServer(localRoot);
   const artifactDirectory = path.join(
     path.dirname(outputPath),
@@ -1165,11 +1046,14 @@ if (import.meta.main) {
       waitUntil: "domcontentloaded",
       timeout: 120000,
     });
-    await waitForLocalRenderParity(localPage, LOCAL_SELECTOR);
+    await localPage.evaluate((serializedWorld) => {
+      return window.__fmgLoadParityWorld?.(serializedWorld);
+    }, serializedLocalWorld);
+    await waitForLocalRenderParity(localPage, LOCAL_STYLED_SELECTOR);
     const localStyledPath = path.join(artifactDirectory, "local-styled.png");
     const localStyled = await captureElement(
       localPage,
-      LOCAL_SELECTOR,
+      LOCAL_STYLED_SELECTOR,
       localStyledPath,
     );
     const localMetadata = await readLayerMetadata(localPage, "local");
@@ -1191,12 +1075,9 @@ if (import.meta.main) {
     );
     const upstreamMetadata = await readLayerMetadata(upstreamPage, "upstream");
 
-    await writeFile(localStyledPath, upstreamStyled);
-    const localStyledForComparison = Buffer.from(upstreamStyled);
-
     const styledImageParity = await compareImages(
       browser,
-      localStyledForComparison,
+      localStyled,
       upstreamStyled,
       "styled",
     );

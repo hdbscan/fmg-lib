@@ -168,6 +168,10 @@ export type StylePreset = Readonly<{
   oceanColor: string;
   oceanLayerColor?: string;
   oceanLayerAlpha?: number;
+  lakeColor?: string;
+  lakeStrokeColor?: string;
+  coastlineColor?: string;
+  coastlineWidth?: number;
   landColorLow: string;
   landColorHigh: string;
   landColorMid?: string;

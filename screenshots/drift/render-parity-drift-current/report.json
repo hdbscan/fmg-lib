@@ -1,13 +1,13 @@
 {
   "slug": "render-parity-drift-current",
-  "capturedAt": "2026-03-08T15:56:22.654Z",
+  "capturedAt": "2026-03-08T19:23:26.795Z",
   "viewport": "1440x960",
   "fullPage": false,
   "status": "different",
   "note": null,
   "local": {
     "label": "local-render-parity",
-    "url": "http://127.0.0.1:41397/?review=render-parity&terrainGeometry=packed&seed=42424242&width=1280&height=900&cells=10006&culturesCount=9&statesCount=23&townsCount=1000&heightTemplate=continents&sizeVariety=7.5&growthRate=1.6&provincesRatio=28&religionsNumber=7&cellsDesired=10000&temperatureEquator=27&temperatureNorthPole=-31&temperatureSouthPole=-14&elevationExponent=2&lakeElevationLimit=20&precipitation=94&mapSize=100&latitude=50&longitude=50&winds=225,45,225,315,135,315",
+    "url": "http://127.0.0.1:40061/?review=render-parity&terrainGeometry=packed&seed=42424242&width=1280&height=900&cells=10006&culturesCount=9&statesCount=23&townsCount=1000&heightTemplate=continents&sizeVariety=7.5&growthRate=1.6&provincesRatio=28&religionsNumber=7&cellsDesired=10000&temperatureEquator=27&temperatureNorthPole=-31&temperatureSouthPole=-14&elevationExponent=2&lakeElevationLimit=20&precipitation=94&mapSize=100&latitude=50&longitude=50&winds=225,45,225,315,135,315",
     "selector": "[data-screenshot=render-parity-canvas]",
     "readySelector": "[data-screenshot=render-parity-canvas]",
     "browser": "firefox",
@@ -16,7 +16,7 @@
     "staticRoot": "ui/dist",
     "staticPath": "/?review=render-parity&terrainGeometry=packed&seed=42424242&width=1280&height=900&cells=10006&culturesCount=9&statesCount=23&townsCount=1000&heightTemplate=continents&sizeVariety=7.5&growthRate=1.6&provincesRatio=28&religionsNumber=7&cellsDesired=10000&temperatureEquator=27&temperatureNorthPole=-31&temperatureSouthPole=-14&elevationExponent=2&lakeElevationLimit=20&precipitation=94&mapSize=100&latitude=50&longitude=50&winds=225,45,225,315,135,315",
     "artifact": "local.png",
-    "sha256": "b19c6286d0929955a98d9d3ac4eeb7f75503c6386857a673abb4e0c3fe387a9f"
+    "sha256": "4f1a7e91fe076b7648fae73d649856f821f9eeac075ad577d6b09bcf65e63232"
   },
   "reference": {
     "type": "upstream",

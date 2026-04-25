@@ -1,3 +1,5 @@
+import { Buffer } from "buffer/";
+import { deserializeWorld } from "fmg-lib";
 import type { GenerationConfig, HeightTemplate, WorldGraphV1 } from "fmg-lib";
 import {
   For,
@@ -20,6 +22,7 @@ import {
 } from "../adapter";
 import { CanvasMapRenderer, estimateRenderWorkload } from "../renderer";
 import { buildFeaturePathFromVertexChain } from "../renderer/feature-path";
+import { buildParityStyledSvgData } from "../renderer/parity-svg";
 import type { WorkerRequest, WorkerResponse } from "../workers/protocol";
 import {
   type ControllerState,
@@ -44,7 +47,19 @@ import {
   getSerializedWorldSchemaVersion,
 } from "./world-transfer";
 
+if (!("Buffer" in globalThis)) {
+  (globalThis as typeof globalThis & { Buffer?: typeof Buffer }).Buffer =
+    Buffer;
+}
+
 type AppHeightTemplate = HeightTemplate | "inland-sea";
+
+type ParityWorldLoader = (serializedWorld: string) => boolean;
+
+type WindowWithParityLoader = Window & {
+  __fmgLoadParityWorld?: ParityWorldLoader | undefined;
+  __fmgParityLoadError?: string | undefined;
+};
 
 type GenerationDraft = {
   seed: string;
@@ -820,6 +835,20 @@ export const App = () => {
   onMount(() => {
     mounted = true;
 
+    (window as WindowWithParityLoader).__fmgLoadParityWorld = (
+      serializedWorld: string,
+    ): boolean => {
+      try {
+        const world = deserializeWorld(serializedWorld);
+        (window as WindowWithParityLoader).__fmgParityLoadError = undefined;
+        applyWorld(world, 0, true, "Loaded parity world.");
+        return true;
+      } catch (error) {
+        (window as WindowWithParityLoader).__fmgParityLoadError = String(error);
+        return false;
+      }
+    };
+
     try {
       worker = createWorldWorker();
     } catch {
@@ -1003,6 +1032,7 @@ export const App = () => {
   });
 
   onCleanup(() => {
+    (window as WindowWithParityLoader).__fmgLoadParityWorld = undefined;
     mounted = false;
     if (renderFrame !== 0) {
       window.cancelAnimationFrame(renderFrame);
@@ -1168,6 +1198,115 @@ export const App = () => {
               )}
             </svg>
           ) : null}
+          {!reviewMaskLayer && state().renderable
+            ? (() => {
+                const renderable = state().renderable;
+                const styled = renderable
+                  ? buildParityStyledSvgData(renderable)
+                  : null;
+                return renderable ? (
+                  <svg
+                    data-screenshot="render-parity-styled-svg"
+                    data-river-path-count={styled?.riverPaths.length ?? 0}
+                    class="render-parity-svg"
+                    viewBox={`0 0 ${renderable.width} ${renderable.height}`}
+                    aria-label="Render parity styled map"
+                  >
+                    <title>Render parity styled map</title>
+                    <defs>
+                      <g id="featurePaths">
+                        <For each={styled?.featureDefs ?? []}>
+                          {(featureDef) => (
+                            <path
+                              d={featureDef.d}
+                              id={`feature_${featureDef.id}`}
+                              data-f={featureDef.id}
+                            />
+                          )}
+                        </For>
+                      </g>
+                      <mask id="land">
+                        <For each={styled?.landMaskUses ?? []}>
+                          {(id) => <use href={`#feature_${id}`} fill="white" />}
+                        </For>
+                        <For each={styled?.lakeMaskUses ?? []}>
+                          {(id) => <use href={`#feature_${id}`} fill="black" />}
+                        </For>
+                      </mask>
+                    </defs>
+                    <g id="oceanBase">
+                      <rect
+                        x="0"
+                        y="0"
+                        width={renderable.width}
+                        height={renderable.height}
+                        fill="rgb(105, 137, 185)"
+                      />
+                    </g>
+                    <g id="oceanLayers">
+                      <For each={styled?.oceanPaths ?? []}>
+                        {(path) => (
+                          <path
+                            d={path.d}
+                            fill={path.fill}
+                            fill-opacity={path.opacity}
+                          />
+                        )}
+                      </For>
+                    </g>
+                    <g id="terrs">
+                      <g id="landHeights" mask="url(#land)">
+                        <rect
+                          x="0"
+                          y="0"
+                          width={renderable.width}
+                          height={renderable.height}
+                          fill="rgb(105, 189, 169)"
+                        />
+                        <For each={styled?.heightPaths ?? []}>
+                          {(path) => <path d={path.d} fill={path.fill} />}
+                        </For>
+                      </g>
+                    </g>
+                    <g id="lakes">
+                      <g
+                        id="freshwater"
+                        fill="rgb(166, 193, 253)"
+                        stroke="rgb(95, 121, 157)"
+                        stroke-width="0.7"
+                      >
+                        <For each={styled?.lakeUses ?? []}>
+                          {(id) => <use href={`#feature_${id}`} />}
+                        </For>
+                      </g>
+                    </g>
+                    <g
+                      id="rivers"
+                      fill="rgb(93, 151, 187)"
+                      stroke="none"
+                      fill-rule="nonzero"
+                    >
+                      <For each={styled?.riverPaths ?? []}>
+                        {(riverPath) => (
+                          <path id={`river${riverPath.id}`} d={riverPath.d} />
+                        )}
+                      </For>
+                    </g>
+                    <g id="coastline" fill="none" stroke-linejoin="round">
+                      <g
+                        id="sea_island"
+                        stroke="rgb(31, 56, 70)"
+                        stroke-width="0.7"
+                      >
+                        <For each={styled?.coastlineUses ?? []}>
+                          {(id) => <use href={`#feature_${id}`} />}
+                        </For>
+                      </g>
+                    </g>
+                  </svg>
+                ) : null;
+              })()
+            : null}
           <canvas
             data-screenshot="render-parity-canvas"
             ref={canvasElement}

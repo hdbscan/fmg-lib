@@ -51,6 +51,8 @@ describe("review mode helpers", () => {
     });
     expect(PHYSICAL_CORE_STYLE.oceanColor).toBe("rgb(105, 137, 185)");
     expect(PHYSICAL_CORE_STYLE.oceanLayerColor).toBe("#ecf2f9");
+    expect(PHYSICAL_CORE_STYLE.lakeColor).toBe("rgb(166, 193, 253)");
+    expect(PHYSICAL_CORE_STYLE.coastlineColor).toBe("rgb(31, 56, 70)");
     expect(PHYSICAL_CORE_STYLE.landColorMid).toBe("rgb(143, 210, 164)");
     expect(PHYSICAL_CORE_STYLE.riverColor).toBe("rgb(93, 151, 187)");
   });

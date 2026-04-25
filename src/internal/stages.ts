@@ -3976,6 +3976,8 @@ const computePackHydrology = (
   lakeGroup: Uint8Array;
   riverCellOffsets: Uint32Array;
   riverCells: Int32Array;
+  riverSequenceWidthFactor: Float32Array;
+  riverSequenceSourceWidth: Float32Array;
 }> => {
   const {
     cellsTemp,
@@ -4010,6 +4012,8 @@ const computePackHydrology = (
       lakeGroup: new Uint8Array(0),
       riverCellOffsets: new Uint32Array(1),
       riverCells: new Int32Array(0),
+      riverSequenceWidthFactor: new Float32Array(0),
+      riverSequenceSourceWidth: new Float32Array(0),
     };
   }
 
@@ -4575,6 +4579,10 @@ const computePackHydrology = (
   const finalConfluenceFlux = new Uint32Array(packCellCount);
   const riverCellOffsets: number[] = [0];
   const riverCells: number[] = [];
+  const riverSequenceWidthFactor: number[] = [];
+  const riverSequenceSourceWidth: number[] = [];
+  const defaultWidthFactor = 1;
+  const mainStemWidthFactor = 1.2;
   for (let riverId = 1; riverId < survivingRiver.length; riverId += 1) {
     if ((survivingRiver[riverId] ?? 0) === 0) {
       continue;
@@ -4583,6 +4591,21 @@ const computePackHydrology = (
     for (const packId of riversData[riverId] ?? []) {
       riverCells.push(packId);
     }
+    const sourcePackId =
+      (riversData[riverId] ?? []).find((packId) => packId >= 0) ?? -1;
+    const parentRiverId = riverParents[riverId] ?? 0;
+    riverSequenceWidthFactor.push(
+      parentRiverId === 0 || parentRiverId === riverId
+        ? mainStemWidthFactor
+        : defaultWidthFactor,
+    );
+    riverSequenceSourceWidth.push(
+      sourcePackId >= 0
+        ? Math.round(
+            Math.min((packFlow[sourcePackId] ?? 0) ** 0.9 / 500, 1) * 100,
+          ) / 100
+        : 0,
+    );
     riverCellOffsets.push(riverCells.length);
   }
   for (let packId = 0; packId < packCellCount; packId += 1) {
@@ -4642,6 +4665,8 @@ const computePackHydrology = (
     lakeGroup,
     riverCellOffsets: Uint32Array.from(riverCellOffsets),
     riverCells: Int32Array.from(riverCells),
+    riverSequenceWidthFactor: Float32Array.from(riverSequenceWidthFactor),
+    riverSequenceSourceWidth: Float32Array.from(riverSequenceSourceWidth),
   };
 };
 
@@ -5169,6 +5194,10 @@ export const runHydrologyStage = (context: GenerationContext): void => {
   context.internal.packCellsConfluence = packHydrology.confluence;
   context.internal.packRiverCellOffsets = packHydrology.riverCellOffsets;
   context.internal.packRiverCells = packHydrology.riverCells;
+  context.internal.packRiverSequenceWidthFactor =
+    packHydrology.riverSequenceWidthFactor;
+  context.internal.packRiverSequenceSourceWidth =
+    packHydrology.riverSequenceSourceWidth;
   context.internal.packCellsH = packHydrology.heights;
   context.internal.packFeatureLakeGroup = packHydrology.lakeGroup;
 };
@@ -5330,6 +5359,7 @@ export const runCulturesStage = (context: GenerationContext): void => {
     context.internal.cultureSuitability = new Int16Array(0);
     context.internal.cultureNativeBiomes = new Uint8Array(0);
     context.internal.cultureExpansionism = new Float32Array(0);
+    context.internal.cultureBases = new Uint8Array(0);
     context.internal.cultureCosts = new Float64Array(0);
     context.internal.culturePredecessor = new Int32Array(0);
     return;
@@ -5353,6 +5383,7 @@ export const runCulturesStage = (context: GenerationContext): void => {
     context.internal.cultureSuitability = new Int16Array(0);
     context.internal.cultureNativeBiomes = new Uint8Array(0);
     context.internal.cultureExpansionism = new Float32Array(0);
+    context.internal.cultureBases = new Uint8Array(0);
     context.internal.cultureCosts = new Float64Array(0);
     context.internal.culturePredecessor = new Int32Array(0);
     return;
@@ -5651,6 +5682,17 @@ export const runCulturesStage = (context: GenerationContext): void => {
   const cultureTemplates: CultureTemplate[] = baseCultureTemplates.map(
     (template, templateId) => ({ ...template, templateId }),
   );
+  const cultureTemplateBaseMap: Readonly<Record<number, number>> = {
+    0: 4,
+    1: 17,
+    2: 9,
+    4: 18,
+    5: 13,
+    7: 19,
+    8: 3,
+    18: 8,
+    30: 42,
+  };
 
   const selectTemplates = (count: number): CultureTemplate[] => {
     const pool = cultureTemplates.slice();
@@ -5811,6 +5853,7 @@ export const runCulturesStage = (context: GenerationContext): void => {
   const cultureTypes: PoliticalType[] = ["Generic"];
   const cultureNativeBiome = new Uint8Array(cultureCount + 1);
   const cultureExpansionism = new Float64Array(cultureCount + 1);
+  const cultureBases = new Uint8Array(cultureCount + 1);
   const queue: CultureCostQueue = { entries: [], priorities: [], length: 0 };
   const pushQueue = (entry: CultureQueueEntry): void => {
     let index = queue.length;
@@ -5956,6 +5999,8 @@ export const runCulturesStage = (context: GenerationContext): void => {
       selectedNativeBiomes[cultureIndex] ?? packBiome?.[packId] ?? 0;
     cultureExpansionism[cultureId] =
       selectedExpansionism[cultureIndex] ?? getExpansionism(type);
+    cultureBases[cultureId] =
+      cultureTemplateBaseMap[selectedTemplateIds[cultureIndex] ?? -1] ?? 1;
     packCulture[packId] = cultureId;
     pushQueue({ cost: 0, cultureId, packId });
   }
@@ -5973,6 +6018,7 @@ export const runCulturesStage = (context: GenerationContext): void => {
     Uint32Array.from(centerSampleIndices);
   context.internal.cultureNativeBiomes = Uint8Array.from(cultureNativeBiome);
   context.internal.cultureExpansionism = Float32Array.from(cultureExpansionism);
+  context.internal.cultureBases = cultureBases;
 
   const maxExpansionCost =
     Math.max(candidatePackIds.length, 1) *

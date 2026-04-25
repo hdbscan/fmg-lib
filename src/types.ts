@@ -204,6 +204,8 @@ export type WorldGraphV1 = Readonly<{
   packRiver: Uint32Array;
   packRiverCellOffsets: Uint32Array;
   packRiverCells: Int32Array;
+  packRiverSequenceWidthFactor: Float32Array;
+  packRiverSequenceSourceWidth: Float32Array;
   packCellsFeatureId: Uint32Array;
   packFeatureCount: number;
   packFeatureType: Uint8Array;
@@ -334,6 +336,8 @@ export type SerializedWorldV1 = Readonly<{
     packRiver: SerializedTypedArray;
     packRiverCellOffsets: SerializedTypedArray;
     packRiverCells: SerializedTypedArray;
+    packRiverSequenceWidthFactor: SerializedTypedArray;
+    packRiverSequenceSourceWidth: SerializedTypedArray;
     packCellsFeatureId: SerializedTypedArray;
     packFeatureType: SerializedTypedArray;
     packFeatureFeatureId: SerializedTypedArray;
@@ -399,6 +403,7 @@ export type GenerationContext = {
   };
   internal: {
     cultureTypes: PoliticalType[];
+    cultureBases: Uint8Array | null;
     burgPackIds: Uint32Array;
     packRetentionCoast: Int8Array | null;
     packRetentionWaterType: Uint8Array | null;
@@ -408,9 +413,12 @@ export type GenerationContext = {
     packCellsConfluence: Uint32Array | null;
     packRiverCellOffsets: Uint32Array | null;
     packRiverCells: Int32Array | null;
+    packRiverSequenceWidthFactor: Float32Array | null;
+    packRiverSequenceSourceWidth: Float32Array | null;
     packCellsBiome: Uint8Array | null;
     packCellsH: Uint8Array | null;
     packCellsCulture: Uint16Array | null;
+    packCellsState: Uint16Array | null;
     packFeatureLakeGroup: Uint8Array | null;
     cultureCenterPack: Uint32Array | null;
     cultureTemplateIds: Uint8Array | null;
@@ -426,6 +434,9 @@ export type GenerationContext = {
     burgTownScores: Int16Array | null;
     burgShortNameDraws: Uint16Array | null;
     burgFullNameDraws: Uint16Array | null;
+    burgTownTraceCell: Uint32Array | null;
+    burgTownTraceBlocked: Uint8Array | null;
+    burgTownTraceHit: Uint32Array | null;
   };
   world: {
     cellCount: number;
@@ -524,6 +535,8 @@ export type GenerationContext = {
     packRiver: Uint32Array;
     packRiverCellOffsets: Uint32Array;
     packRiverCells: Int32Array;
+    packRiverSequenceWidthFactor: Float32Array;
+    packRiverSequenceSourceWidth: Float32Array;
     packCellsFeatureId: Uint32Array;
     packFeatureCount: number;
     packFeatureType: Uint8Array;

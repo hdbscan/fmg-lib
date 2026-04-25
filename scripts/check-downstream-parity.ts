@@ -67,6 +67,9 @@ const fetchUpstreamDownstreamDiagnostics = async (
       const NativeInt16Array = Int16Array;
       let inBurgGenerate = false;
       let scoreCaptureIndex = 0;
+      (globalThis as Record<string, unknown>).__burgTownTraceCell = [];
+      (globalThis as Record<string, unknown>).__burgTownTraceBlocked = [];
+      (globalThis as Record<string, unknown>).__burgTownTraceHit = [];
 
       function WrappedInt16Array(arg?: ArrayLike<number> | number) {
         const value = new NativeInt16Array(arg as never);
@@ -245,6 +248,18 @@ const fetchUpstreamDownstreamDiagnostics = async (
         },
       });
     });
+    await page.route("**/index-*.js", async (route) => {
+      const response = await route.fetch();
+      let body = await response.text();
+      const townTarget =
+        "const g=f[m],[y,w]=t.p[g],v=d*Te(1,.3,.2,2,2);if(r.find(y,w,v)!==void 0)continue;";
+      const townReplacement =
+        "const g=f[m],[y,w]=t.p[g],v=d*Te(1,.3,.2,2,2),q=r.find(y,w,v);(globalThis.__burgTownTraceCell||=[]).push(g),(globalThis.__burgTownTraceBlocked||=[]).push(q!==void 0?1:0),(globalThis.__burgTownTraceHit||=[]).push(q&&q[2]!==void 0?Number(q[2]):0);if(q!==void 0)continue;";
+      if (body.includes(townTarget)) {
+        body = body.replace(townTarget, townReplacement);
+      }
+      await route.fulfill({ response, body });
+    });
     await page.goto(sourceUrl, { waitUntil: "domcontentloaded" });
     await page.waitForFunction(
       () =>
@@ -253,7 +268,7 @@ const fetchUpstreamDownstreamDiagnostics = async (
             (globalThis as Record<string, unknown>).grid,
         ),
       undefined,
-      { timeout: 30000 },
+      { timeout: 120000 },
     );
     await page.waitForTimeout(1000);
 
@@ -280,6 +295,12 @@ const fetchUpstreamDownstreamDiagnostics = async (
       const burgFullNameDraws = (globalData.__burgFullNameDraws as
         | number[]
         | undefined) ?? [0];
+      const burgTownTraceCell =
+        (globalData.__burgTownTraceCell as number[] | undefined) ?? [];
+      const burgTownTraceBlocked =
+        (globalData.__burgTownTraceBlocked as number[] | undefined) ?? [];
+      const burgTownTraceHit =
+        (globalData.__burgTownTraceHit as number[] | undefined) ?? [];
       const grid = globalData.grid as {
         cells: {
           temp?: ArrayLike<number>;
@@ -696,6 +717,9 @@ const fetchUpstreamDownstreamDiagnostics = async (
           burgTownScores,
           burgShortNameDraws,
           burgFullNameDraws,
+          burgTownTraceCell,
+          burgTownTraceBlocked,
+          burgTownTraceHit,
           stateCenterBurg,
           stateCulture,
           stateForm,

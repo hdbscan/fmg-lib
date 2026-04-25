@@ -1,0 +1,16 @@
+{
+  "version": "0.26.1",
+  "installedAt": "2026-04-13T08:27:47.194Z",
+  "lastUpgraded": "2026-04-13T08:27:47.194Z",
+  "components": {
+    "agents": "0.26.1",
+    "config": "0.26.1"
+  },
+  "migrations": {
+    "applied": {
+      "add-supervisor-local-template-v1": {
+        "appliedAt": "2026-04-13T08:40:59.167Z"
+      }
+    }
+  }
+}

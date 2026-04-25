@@ -1,50 +1,67 @@
 # fmg-lib
 
-Library-only extraction/fork of Azgaar's Fantasy Map Generator (FMG) focused on **headless world generation**.
+`fmg-lib` is a **Bun-first, headless TypeScript library** for deterministic world generation.
+It is a clean extraction/fork of Azgaar’s Fantasy Map Generator (FMG), with a separate modern UI layer built on top.
 
-- Runtime: **Bun**
-- Output: a compact, versioned `WorldGraph` data model (typed arrays / packed structures), suitable for:
-  - server-side generation
-  - deterministic regeneration by seed
-  - multiplayer-friendly authoritative state storage
+## What it’s for
 
-This project is **not** aiming to track upstream parity over time; we freeze at a chosen FMG commit and refactor for our needs.
+- `generateWorld(config)` as a simple programmatic API
+- deterministic world generation by seed
+- compact, versioned world data for storage, replay, and server-side use
+- typed-array-first data structures
+- a core library with no DOM, SVG, or jQuery dependencies
+- a UI that stays separate from the generation runtime
 
-## Status
-Active migration.
+## Current status
 
-Current implemented slice:
-- Bun-native API scaffold (`generateWorld`)
-- strict TypeScript setup
-- headless config normalization + validation
-- deterministic physical pipeline (grid, height, feature bands, landmasses, waterbodies, land-only packed graph, climate, hydrology-lite, biomes)
-- upstream-FMG-derived heightmap templates ported into the headless terrain stage for closer fixed-seed continent / island shaping
-- optional culture layer generation on packed land cells
-- compact adjacency and serialization (`serializeWorld`/`deserializeWorld`)
-- high-level integration tests for determinism, graph coherence, fixture hashes, and round-trip persistence
-- Bun + Playwright parity harness against upstream FMG `?seed=42424242&options=default`
+The core generator and UI shell both exist.
+The repo is in an **active migration / parity-hardening phase**:
 
-## Parity
+- the physical world pipeline is in place
+- optional human-geography layers are implemented
+- serialization and regression tests exist
+- a SolidJS + Canvas UI is available
+- parity harnesses compare local output with upstream FMG
 
-- Refresh the live upstream oracle: `bun run parity:oracle`
-- Run the parity harness: `bun run parity:check`
-- Latest report is written to `artifacts/parity/latest-report.json`
+## Roadmap
 
-## Why
-FMG is an excellent generator but is structured as a browser app (DOM + rendering + globals). We want:
-- a clean programmatic API (`generateWorld`) with explicit inputs/outputs
-- no DOM, no SVG/D3 rendering dependencies
-- deterministic results
+Near-term work is focused on:
 
-See `docs/PLAN.md`.
+1. **Closing the remaining parity gaps**
+   - cultures, burgs, states, routes, religions
+   - RNG / naming replay details
+   - downstream audit mismatches
 
-Additional docs:
+2. **Improving the UI review flow**
+   - render parity views
+   - screenshot drift checks
+   - stable review modes
+
+3. **Harden the library contract**
+   - schema stability
+   - serialization compatibility
+   - deterministic regression coverage
+   - performance baselines
+
+4. **Keeping the migration maintainable**
+   - narrow worktrees and focused tasks
+   - up-to-date docs and reports
+
+For a dated snapshot of the repo state, see:
+
+- `docs/state-of-repo-2026-04-13.md`
+
+## Useful commands
+
+- `bun run parity:oracle` — refresh the upstream oracle snapshot
+- `bun run parity:check` — run parity checks
+- `bun run check` — typecheck + tests
+- `bun run check:ui` — UI guardrails + UI checks
+
+## More docs
+
+- `docs/architecture.md`
 - `docs/migration-plan.md`
 - `docs/todo.md`
-- `docs/architecture.md`
 - `docs/usage.md`
-- `docs/dependency-graph.md`
-- `docs/contributing-stages.md`
-- `docs/release-policy.md`
-- `docs/performance.md`
 - `docs/schema-compatibility.md`

@@ -114,6 +114,7 @@ const createContext = (
     },
     internal: {
       cultureTypes: ["Generic"],
+      cultureBases: null,
       burgPackIds: new Uint32Array(1),
       packRetentionCoast: null,
       packRetentionWaterType: null,
@@ -123,9 +124,12 @@ const createContext = (
       packCellsConfluence: null,
       packRiverCellOffsets: null,
       packRiverCells: null,
+      packRiverSequenceWidthFactor: null,
+      packRiverSequenceSourceWidth: null,
       packCellsBiome: null,
       packCellsH: null,
       packCellsCulture: null,
+      packCellsState: null,
       packFeatureLakeGroup: null,
       cultureCenterPack: null,
       cultureTemplateIds: null,
@@ -141,6 +145,9 @@ const createContext = (
       burgTownScores: null,
       burgShortNameDraws: null,
       burgFullNameDraws: null,
+      burgTownTraceCell: null,
+      burgTownTraceBlocked: null,
+      burgTownTraceHit: null,
     },
     world: {
       cellCount: 0,
@@ -239,6 +246,8 @@ const createContext = (
       packRiver: new Uint32Array(0),
       packRiverCellOffsets: new Uint32Array(1),
       packRiverCells: new Int32Array(0),
+      packRiverSequenceWidthFactor: new Float32Array(0),
+      packRiverSequenceSourceWidth: new Float32Array(0),
       packCellsFeatureId: new Uint32Array(0),
       packFeatureCount: 0,
       packFeatureType: new Uint8Array(0),
@@ -386,6 +395,10 @@ const toWorldGraph = (context: GenerationContext): WorldGraphV1 => {
     packRiverCellOffsets:
       context.internal.packRiverCellOffsets ?? new Uint32Array(1),
     packRiverCells: context.internal.packRiverCells ?? new Int32Array(0),
+    packRiverSequenceWidthFactor:
+      context.internal.packRiverSequenceWidthFactor ?? new Float32Array(0),
+    packRiverSequenceSourceWidth:
+      context.internal.packRiverSequenceSourceWidth ?? new Float32Array(0),
     packCellsFeatureId: world.packCellsFeatureId,
     packFeatureCount: world.packFeatureCount,
     packFeatureType: world.packFeatureType,
@@ -684,11 +697,23 @@ export const generateDownstreamDiagnostics = (
     ...(context.internal.burgFullNameDraws
       ? { burgFullNameDraws: context.internal.burgFullNameDraws }
       : {}),
+    ...(context.internal.burgTownTraceCell
+      ? { burgTownTraceCell: context.internal.burgTownTraceCell }
+      : {}),
+    ...(context.internal.burgTownTraceBlocked
+      ? { burgTownTraceBlocked: context.internal.burgTownTraceBlocked }
+      : {}),
+    ...(context.internal.burgTownTraceHit
+      ? { burgTownTraceHit: context.internal.burgTownTraceHit }
+      : {}),
     ...(context.internal.packCellsBiome
       ? { packBiome: context.internal.packCellsBiome }
       : {}),
     ...(context.internal.packCellsCulture
       ? { packCulture: context.internal.packCellsCulture }
+      : {}),
+    ...(context.internal.packCellsState
+      ? { packState: context.internal.packCellsState }
       : {}),
   });
 

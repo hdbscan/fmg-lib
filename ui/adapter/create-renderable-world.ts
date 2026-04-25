@@ -582,8 +582,6 @@ const collectRiverSegments = (
   const paths: RenderRiverPath[] = [];
 
   if (world.packRiverCellOffsets.length > 1) {
-    const defaultWidthFactor = 1 / (world.requestedCells / 10000) ** 0.25;
-    const mainStemWidthFactor = defaultWidthFactor * 1.2;
     for (
       let riverIndex = 0;
       riverIndex < world.packRiverCellOffsets.length - 1;
@@ -603,10 +601,10 @@ const collectRiverSegments = (
 
       const meandered = addRiverMeandering(world, riverCells);
       const maskPath = buildRiverMaskPath(meandered);
-      const widthFactor = mainStemWidthFactor;
-      const startingWidth = getRiverSourceWidth(
-        world.packFlow[sourcePackId] ?? 0,
-      );
+      const widthFactor = world.packRiverSequenceWidthFactor[riverIndex] ?? 1;
+      const startingWidth =
+        world.packRiverSequenceSourceWidth[riverIndex] ??
+        getRiverSourceWidth(world.packFlow[sourcePackId] ?? 0);
       const fillPath = buildRiverFillPath(
         meandered,
         widthFactor,

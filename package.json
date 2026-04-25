@@ -44,6 +44,7 @@
     "@biomejs/biome": "^1.9.4",
     "@playwright/cli": "^0.1.1",
     "@types/d3-delaunay": "^6.0.4",
+    "@types/d3-scale-chromatic": "^3.1.0",
     "@types/d3-shape": "^3.1.8",
     "@types/delaunator": "^5.0.3",
     "bun-types": "latest",
@@ -51,6 +52,7 @@
     "typescript": "^5.9.2"
   },
   "dependencies": {
+    "buffer": "^6.0.3",
     "d3-delaunay": "^6.0.4",
     "d3-scale": "^4.0.2",
     "d3-scale-chromatic": "^3.1.0"

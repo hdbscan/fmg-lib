@@ -256,6 +256,54 @@ const fillTerrainFeature = (
   context.fill("evenodd");
 };
 
+const strokeFeaturePath = (
+  context: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
+  feature: RenderableWorld["terrainFeatures"][number],
+  world: RenderableWorld,
+  width: number,
+  height: number,
+): boolean => {
+  if (typeof Path2D === "undefined" || !feature.pathVertexChain) {
+    return false;
+  }
+  const path = buildFeaturePathFromVertexChain(
+    feature.pathVertexChain,
+    world.source.packVertexX,
+    world.source.packVertexY,
+    width,
+    height,
+  );
+  if (!path) {
+    return false;
+  }
+  context.stroke(new Path2D(path));
+  return true;
+};
+
+const fillFeaturePath = (
+  context: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
+  feature: RenderableWorld["terrainFeatures"][number],
+  world: RenderableWorld,
+  width: number,
+  height: number,
+): boolean => {
+  if (typeof Path2D === "undefined" || !feature.pathVertexChain) {
+    return false;
+  }
+  const path = buildFeaturePathFromVertexChain(
+    feature.pathVertexChain,
+    world.source.packVertexX,
+    world.source.packVertexY,
+    width,
+    height,
+  );
+  if (!path) {
+    return false;
+  }
+  context.fill(new Path2D(path), "evenodd");
+  return true;
+};
+
 const strokeTerrainFeature = (
   context: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
   rings: readonly Float32Array[],
@@ -516,6 +564,65 @@ export class CanvasMapRenderer implements MapRenderer {
       this.terrainGeometryMode === "packed" &&
       this.world.terrainFeatures.length > 0
     ) {
+      const lakeFill = this.style.lakeColor ?? this.style.oceanColor;
+      const lakeStroke = this.style.lakeStrokeColor ?? this.style.oceanColor;
+      context.fillStyle = lakeFill;
+      for (const feature of this.world.terrainFeatures) {
+        if (feature.type !== 2) {
+          continue;
+        }
+        if (
+          !fillFeaturePath(
+            context,
+            feature,
+            this.world,
+            surface.width,
+            surface.height,
+          )
+        ) {
+          fillTerrainFeature(
+            context,
+            feature.rings,
+            surface.width,
+            surface.height,
+            feature,
+            this.world,
+          );
+        }
+      }
+      context.strokeStyle = lakeStroke;
+      context.lineWidth = 0.7;
+      context.lineCap = "round";
+      context.lineJoin = "round";
+      for (const feature of this.world.terrainFeatures) {
+        if (feature.type !== 2) {
+          continue;
+        }
+        if (
+          !strokeFeaturePath(
+            context,
+            feature,
+            this.world,
+            surface.width,
+            surface.height,
+          )
+        ) {
+          strokeTerrainFeature(
+            context,
+            feature.rings,
+            surface.width,
+            surface.height,
+            feature,
+            this.world,
+          );
+        }
+      }
+    }
+
+    if (
+      this.terrainGeometryMode === "packed" &&
+      this.world.terrainFeatures.length > 0
+    ) {
       context.strokeStyle = "rgba(255, 255, 255, 0.16)";
       context.lineWidth = 10;
       context.lineCap = "round";
@@ -557,8 +664,9 @@ export class CanvasMapRenderer implements MapRenderer {
         }
       }
 
-      context.strokeStyle = "rgba(70, 96, 138, 0.55)";
-      context.lineWidth = 1.2;
+      context.strokeStyle =
+        this.style.coastlineColor ?? "rgba(70, 96, 138, 0.55)";
+      context.lineWidth = this.style.coastlineWidth ?? 1.2;
       context.lineCap = "round";
       context.lineJoin = "round";
       for (const feature of this.world.terrainFeatures) {
@@ -579,14 +687,24 @@ export class CanvasMapRenderer implements MapRenderer {
         return;
       }
 
-      context.strokeStyle = this.style.riverColor;
-      context.lineCap = "round";
-      for (const segment of this.world.riverSegments) {
-        context.lineWidth = Math.max(0.75, segment.width);
-        context.beginPath();
-        context.moveTo(segment.fromX, segment.fromY);
-        context.lineTo(segment.toX, segment.toY);
-        context.stroke();
+      if (typeof Path2D !== "undefined") {
+        context.fillStyle = this.style.riverColor;
+        for (const riverPath of this.world.riverPaths) {
+          if (!riverPath.fillPath) {
+            continue;
+          }
+          context.fill(new Path2D(riverPath.fillPath));
+        }
+      } else {
+        context.strokeStyle = this.style.riverColor;
+        context.lineCap = "round";
+        for (const segment of this.world.riverSegments) {
+          context.lineWidth = Math.max(0.75, segment.width);
+          context.beginPath();
+          context.moveTo(segment.fromX, segment.fromY);
+          context.lineTo(segment.toX, segment.toY);
+          context.stroke();
+        }
       }
       return;
     }
@@ -629,8 +747,9 @@ export class CanvasMapRenderer implements MapRenderer {
       }
     }
 
-    context.strokeStyle = "rgba(70, 96, 138, 0.55)";
-    context.lineWidth = 1.2;
+    context.strokeStyle =
+      this.style.coastlineColor ?? "rgba(70, 96, 138, 0.55)";
+    context.lineWidth = this.style.coastlineWidth ?? 1.2;
     for (const edge of this.edges) {
       const cellA = this.world.cells[edge.cellA];
       const cellB = edge.cellB == null ? null : this.world.cells[edge.cellB];
@@ -655,14 +774,24 @@ export class CanvasMapRenderer implements MapRenderer {
       return;
     }
 
-    context.strokeStyle = this.style.riverColor;
-    context.lineCap = "round";
-    for (const segment of this.world.riverSegments) {
-      context.lineWidth = Math.max(0.75, segment.width);
-      context.beginPath();
-      context.moveTo(segment.fromX, segment.fromY);
-      context.lineTo(segment.toX, segment.toY);
-      context.stroke();
+    if (typeof Path2D !== "undefined") {
+      context.fillStyle = this.style.riverColor;
+      for (const riverPath of this.world.riverPaths) {
+        if (!riverPath.fillPath) {
+          continue;
+        }
+        context.fill(new Path2D(riverPath.fillPath));
+      }
+    } else {
+      context.strokeStyle = this.style.riverColor;
+      context.lineCap = "round";
+      for (const segment of this.world.riverSegments) {
+        context.lineWidth = Math.max(0.75, segment.width);
+        context.beginPath();
+        context.moveTo(segment.fromX, segment.fromY);
+        context.lineTo(segment.toX, segment.toY);
+        context.stroke();
+      }
     }
   }
 

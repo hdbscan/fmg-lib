@@ -177,6 +177,14 @@ export const serializeWorld = (world: WorldGraphV1): string => {
       packRiver: encodeTypedArray(world.packRiver, "u32"),
       packRiverCellOffsets: encodeTypedArray(world.packRiverCellOffsets, "u32"),
       packRiverCells: encodeTypedArray(world.packRiverCells, "i32"),
+      packRiverSequenceWidthFactor: encodeTypedArray(
+        world.packRiverSequenceWidthFactor,
+        "f32",
+      ),
+      packRiverSequenceSourceWidth: encodeTypedArray(
+        world.packRiverSequenceSourceWidth,
+        "f32",
+      ),
       packCellsFeatureId: encodeTypedArray(world.packCellsFeatureId, "u32"),
       packFeatureType: encodeTypedArray(world.packFeatureType, "u8"),
       packFeatureFeatureId: encodeTypedArray(world.packFeatureFeatureId, "u32"),
@@ -402,6 +410,12 @@ const deserializeV1: WorldDeserializer = (value: unknown): WorldGraphV1 => {
   const packRiverCells = world.arrays.packRiverCells
     ? decodeTypedArray(world.arrays.packRiverCells)
     : new Int32Array(0);
+  const packRiverSequenceWidthFactor = world.arrays.packRiverSequenceWidthFactor
+    ? decodeTypedArray(world.arrays.packRiverSequenceWidthFactor)
+    : new Float32Array(0);
+  const packRiverSequenceSourceWidth = world.arrays.packRiverSequenceSourceWidth
+    ? decodeTypedArray(world.arrays.packRiverSequenceSourceWidth)
+    : new Float32Array(0);
   const packCellsFeatureId = decodeTypedArray(world.arrays.packCellsFeatureId);
   const packFeatureType = decodeTypedArray(world.arrays.packFeatureType);
   const packFeatureFeatureId = world.arrays.packFeatureFeatureId
@@ -541,6 +555,8 @@ const deserializeV1: WorldDeserializer = (value: unknown): WorldGraphV1 => {
     !(packRiver instanceof Uint32Array) ||
     !(packRiverCellOffsets instanceof Uint32Array) ||
     !(packRiverCells instanceof Int32Array) ||
+    !(packRiverSequenceWidthFactor instanceof Float32Array) ||
+    !(packRiverSequenceSourceWidth instanceof Float32Array) ||
     !(packCellsFeatureId instanceof Uint32Array) ||
     !(packFeatureType instanceof Uint8Array) ||
     !(packFeatureFeatureId instanceof Uint32Array) ||
@@ -679,6 +695,8 @@ const deserializeV1: WorldDeserializer = (value: unknown): WorldGraphV1 => {
     packRiver,
     packRiverCellOffsets,
     packRiverCells,
+    packRiverSequenceWidthFactor,
+    packRiverSequenceSourceWidth,
     packCellsFeatureId,
     packFeatureCount: world.packFeatureCount,
     packFeatureType,

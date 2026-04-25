@@ -59,6 +59,9 @@ export type DownstreamDiagnosticStep = Readonly<{
   burgTownScores: readonly number[];
   burgShortNameDraws: readonly number[];
   burgFullNameDraws: readonly number[];
+  burgTownTraceCell: readonly number[];
+  burgTownTraceBlocked: readonly number[];
+  burgTownTraceHit: readonly number[];
   stateCenterBurg: readonly number[];
   stateCulture: readonly number[];
   stateForm: readonly number[];
@@ -131,6 +134,7 @@ type DownstreamWorldView = Readonly<{
   cellsCulture: ArrayLike<number>;
   cellsBurg: ArrayLike<number>;
   cellsState: ArrayLike<number>;
+  packState?: ArrayLike<number>;
   cellsProvince: ArrayLike<number>;
   cellsReligion: ArrayLike<number>;
   burgCell: ArrayLike<number>;
@@ -143,6 +147,9 @@ type DownstreamWorldView = Readonly<{
   burgTownScores?: ArrayLike<number>;
   burgShortNameDraws?: ArrayLike<number>;
   burgFullNameDraws?: ArrayLike<number>;
+  burgTownTraceCell?: ArrayLike<number>;
+  burgTownTraceBlocked?: ArrayLike<number>;
+  burgTownTraceHit?: ArrayLike<number>;
   stateCenterBurg: ArrayLike<number>;
   stateCulture: ArrayLike<number>;
   stateForm: ArrayLike<number>;
@@ -304,6 +311,15 @@ export const captureDownstreamDiagnosticStep = (
   const burgFullNameDraws = world.burgFullNameDraws
     ? toArray(world.burgFullNameDraws)
     : [];
+  const burgTownTraceCell = world.burgTownTraceCell
+    ? toArray(world.burgTownTraceCell)
+    : [];
+  const burgTownTraceBlocked = world.burgTownTraceBlocked
+    ? toArray(world.burgTownTraceBlocked)
+    : [];
+  const burgTownTraceHit = world.burgTownTraceHit
+    ? toArray(world.burgTownTraceHit)
+    : [];
   const packBurg =
     burgPackIds.length > 0
       ? Array.from({ length: world.packCellCount }, (_, packId) => {
@@ -317,11 +333,13 @@ export const captureDownstreamDiagnosticStep = (
           world.packToGrid,
           world.cellsBurg,
         );
-  const packState = capturePackProjection(
-    world.packCellCount,
-    world.packToGrid,
-    world.cellsState,
-  );
+  const packState = world.packState
+    ? toArray(world.packState)
+    : capturePackProjection(
+        world.packCellCount,
+        world.packToGrid,
+        world.cellsState,
+      );
   const packProvince = capturePackProjection(
     world.packCellCount,
     world.packToGrid,
@@ -338,7 +356,14 @@ export const captureDownstreamDiagnosticStep = (
   const burgPort = toArray(world.burgPort);
   const burgCulture = toArray(world.burgCulture);
   const burgPopulation = toArray(world.burgPopulation);
-  const stateCenterBurg = toArray(world.stateCenterBurg);
+  const rawStateCenterBurg = toArray(world.stateCenterBurg);
+  const stateCenterBurg =
+    rawStateCenterBurg.length > 1 &&
+    rawStateCenterBurg.slice(1).every((value, index) => value === index + 1)
+      ? rawStateCenterBurg.map((value, index) =>
+          index === 0 ? 0 : (burgCell[value] ?? 0),
+        )
+      : rawStateCenterBurg;
   const stateCulture = toArray(world.stateCulture);
   const stateForm = toArray(world.stateForm);
   const stateCells = toArray(world.stateCells);
@@ -382,6 +407,9 @@ export const captureDownstreamDiagnosticStep = (
     burgTownScores,
     burgShortNameDraws,
     burgFullNameDraws,
+    burgTownTraceCell,
+    burgTownTraceBlocked,
+    burgTownTraceHit,
     stateCenterBurg,
     stateCulture,
     stateForm,
