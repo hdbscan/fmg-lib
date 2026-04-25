@@ -92,6 +92,7 @@ const fetchUpstreamDownstreamDiagnostics = async (
           g: ArrayLike<number>;
           h: ArrayLike<number>;
           p: ArrayLike<readonly [number, number]>;
+          s?: ArrayLike<number>;
           culture?: ArrayLike<number>;
           burg?: ArrayLike<number>;
           state?: ArrayLike<number>;
@@ -198,6 +199,9 @@ const fetchUpstreamDownstreamDiagnostics = async (
             .slice(1)
             .map((culture: { center?: number }) => Number(culture.center ?? 0)),
         ];
+        const cultureSuitability = pack.cells.s
+          ? Array.from(pack.cells.s as ArrayLike<number>)
+          : [];
         const cultureTemplateIds =
           key === "downstream:cultures"
             ? [
@@ -309,6 +313,7 @@ const fetchUpstreamDownstreamDiagnostics = async (
           label,
           cultureCenterPack,
           cultureTemplateIds,
+          cultureSuitability,
           cultureCenterSamples,
           cultureCenterSampleIndices,
           cultureCenterSampleOffsets,

@@ -3,6 +3,7 @@ import {
   captureDownstreamDiagnosticStep,
 } from "./downstream-harness";
 import { normalizeConfig } from "./internal/config";
+import { computePackCellSuitability } from "./internal/political";
 import { createAlea } from "./internal/random";
 import {
   runBiomeStage,
@@ -631,7 +632,10 @@ export const generateDownstreamDiagnostics = (
         }
       : {}),
     ...(context.internal.packCellsCulture
-      ? { packCulture: context.internal.packCellsCulture }
+      ? {
+          packCulture: context.internal.packCellsCulture,
+          cultureSuitability: computePackCellSuitability(context),
+        }
       : {}),
   });
 
