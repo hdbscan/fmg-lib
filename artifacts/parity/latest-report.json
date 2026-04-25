@@ -50,27 +50,27 @@
   "politics": {
     "oracleRegionCount": 23,
     "localRegionCount": 23,
-    "matchedRegionPairs": 12,
-    "pixelIntersection": 5197,
-    "pixelUnion": 26823,
-    "iou": 0.19375163106289378
+    "matchedRegionPairs": 14,
+    "pixelIntersection": 4999,
+    "pixelUnion": 27012,
+    "iou": 0.185065896638531
   },
   "religions": {
     "oracleRegionCount": 14,
-    "localRegionCount": 10,
+    "localRegionCount": 8,
     "matchedRegionPairs": 6,
-    "pixelIntersection": 5550,
-    "pixelUnion": 25367,
-    "iou": 0.21878818937990302
+    "pixelIntersection": 6257,
+    "pixelUnion": 24660,
+    "iou": 0.2537307380373074
   },
   "burgs": {
     "oracleCount": 796,
     "localCount": 744,
     "threshold": 10.74,
-    "oracleRecallWithinThreshold": 0.38944723618090454,
-    "localPrecisionWithinThreshold": 0.34946236559139787,
-    "meanNearestDistance": 18.59390440472334,
-    "medianNearestDistance": 13.885040595161087
+    "oracleRecallWithinThreshold": 0.4057788944723618,
+    "localPrecisionWithinThreshold": 0.34408602150537637,
+    "meanNearestDistance": 18.222142343610543,
+    "medianNearestDistance": 13.536430653179771
   },
   "counts": {
     "landmasses": {
