@@ -51,9 +51,9 @@
     "oracleRegionCount": 23,
     "localRegionCount": 23,
     "matchedRegionPairs": 12,
-    "pixelIntersection": 5197,
-    "pixelUnion": 26823,
-    "iou": 0.19375163106289378
+    "pixelIntersection": 5374,
+    "pixelUnion": 27174,
+    "iou": 0.1977625671597851
   },
   "religions": {
     "oracleRegionCount": 14,
